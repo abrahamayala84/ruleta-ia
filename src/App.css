@@ -467,3 +467,26 @@ li:nth-child(12) .texto {
         font-size: 1rem;
     }
 }
+
+.navbar-custom {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+.navbar-custom .navbar-brand,
+.navbar-custom .nav-link,
+.navbar-custom .navbar-text {
+    color: white !important;
+}
+.navbar-custom .nav-link:hover {
+    color: #f8f9fa !important;
+    opacity: 0.8;
+}
+
+.text-danger {
+    color: #dc3545 !important;
+}
+.text-warning {
+    color: #ffc107 !important;
+}
+.ms-2 {
+    margin-left: 0.5rem !important;
+}

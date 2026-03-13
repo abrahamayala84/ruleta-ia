@@ -1,8 +1,10 @@
+// src/services/userServices.js
 import {
     createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
     signOut,
     updateProfile,
+    deleteUser,
 } from "firebase/auth";
 import {
     doc,
@@ -16,6 +18,8 @@ import {
     runTransaction,
     updateDoc,
     writeBatch,
+    deleteDoc,
+    increment,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { v4 as uuidv4 } from "uuid";
@@ -23,6 +27,7 @@ import { v4 as uuidv4 } from "uuid";
 // ============================================
 // Autenticación
 // ============================================
+
 export const creaUsuario = async (name, email, password) => {
     const userCredential = await createUserWithEmailAndPassword(
         auth,
@@ -36,6 +41,7 @@ export const creaUsuario = async (name, email, password) => {
         name,
         email,
         fechaRegistro: new Date(),
+        tirosRestantes: 0, // Inicialmente sin tiros (o puedes poner 5 para bienvenida)
     });
     return { success: true, user };
 };
@@ -54,9 +60,65 @@ export const logoutUsuario = async () => {
     return { success: true };
 };
 
+export const eliminarCuenta = async () => {
+    const user = auth.currentUser;
+    if (!user) throw new Error("Usuario no autenticado");
+
+    // Eliminar todos los giros del usuario
+    const girosQuery = query(
+        collection(db, "giros"),
+        where("usuarioId", "==", user.uid),
+    );
+    const girosSnapshot = await getDocs(girosQuery);
+    const batch = writeBatch(db);
+    girosSnapshot.forEach((doc) => batch.delete(doc.ref));
+
+    // Eliminar todos los negocios creados por el usuario
+    const negociosQuery = query(
+        collection(db, "negocios"),
+        where("creadoPor", "==", user.uid),
+    );
+    const negociosSnapshot = await getDocs(negociosQuery);
+    negociosSnapshot.forEach((doc) => batch.delete(doc.ref));
+
+    // Eliminar el documento del usuario en Firestore
+    const userDocRef = doc(db, "usuarios", user.uid);
+    batch.delete(userDocRef);
+
+    await batch.commit();
+    await deleteUser(user);
+};
+
+// ============================================
+// Gestión de Tiros
+// ============================================
+
+export const getTirosRestantes = async () => {
+    const user = auth.currentUser;
+    if (!user) throw new Error("Usuario no autenticado");
+    const userDoc = await getDoc(doc(db, "usuarios", user.uid));
+    return userDoc.data().tirosRestantes || 0;
+};
+
+// Simula la compra de paquetes (luego integrarás Mercado Pago)
+export const comprarPaquete = async (cantidadPaquetes = 1) => {
+    const user = auth.currentUser;
+    if (!user) throw new Error("Usuario no autenticado");
+    const tirosPorPaquete = 5;
+    const totalTiros = cantidadPaquetes * tirosPorPaquete;
+
+    // Aquí deberías llamar a tu backend de pagos (Mercado Pago) y solo si es exitoso, sumar los tiros.
+    const userRef = doc(db, "usuarios", user.uid);
+    await updateDoc(userRef, {
+        tirosRestantes: increment(totalTiros),
+    });
+    return { success: true, tirosAgregados: totalTiros };
+};
+
 // ============================================
 // Negocios
 // ============================================
+
 export const crearNegocio = async (negocioData) => {
     const user = auth.currentUser;
     if (!user) throw new Error("Usuario no autenticado");
@@ -113,14 +175,14 @@ export const borrarNegocio = async (negocioId) => {
     if (negocioSnap.data().creadoPor !== user.uid) {
         throw new Error("No tienes permiso para eliminar este negocio");
     }
-    await updateDoc(negocioRef, { activo: false }); // O borrado lógico
-    // O si prefieres borrado físico: await deleteDoc(negocioRef);
+    await deleteDoc(negocioRef);
     return { success: true };
 };
 
 // ============================================
-// Giros y transacciones
+// Giros y transacciones (CORREGIDA: lecturas antes que escrituras)
 // ============================================
+
 export const realizarGiroConTransaccion = async (
     negocioId,
     indicePremio,
@@ -128,14 +190,23 @@ export const realizarGiroConTransaccion = async (
 ) => {
     const negocioRef = doc(db, "negocios", negocioId);
     const girosRef = collection(db, "giros");
+    const usuarioRef = doc(db, "usuarios", usuarioId);
 
     const result = await runTransaction(db, async (transaction) => {
+        // 1. Lecturas (todas al inicio)
+        const usuarioDoc = await transaction.get(usuarioRef);
+        if (!usuarioDoc.exists()) throw new Error("Usuario no existe");
+        const tiros = usuarioDoc.data().tirosRestantes || 0;
+        if (tiros < 1)
+            throw new Error(
+                "No tienes tiros suficientes. Compra más en tu perfil.",
+            );
+
         const negocioDoc = await transaction.get(negocioRef);
         if (!negocioDoc.exists()) throw new Error("El negocio no existe");
 
         const negocio = negocioDoc.data();
         const premios = negocio.premios;
-
         if (indicePremio < 0 || indicePremio >= premios.length)
             throw new Error("Premio no válido");
         const premio = premios[indicePremio];
@@ -149,8 +220,13 @@ export const realizarGiroConTransaccion = async (
                 throw new Error("Este premio ha expirado");
         }
 
-        if (premio.usosRestantes !== Infinity) premio.usosRestantes -= 1;
-        transaction.update(negocioRef, { premios });
+        // 2. Escrituras (todas después de las lecturas)
+        transaction.update(usuarioRef, { tirosRestantes: tiros - 1 });
+
+        if (premio.usosRestantes !== Infinity) {
+            premio.usosRestantes -= 1;
+            transaction.update(negocioRef, { premios });
+        }
 
         const nuevoGiro = {
             usuarioId,
@@ -159,6 +235,7 @@ export const realizarGiroConTransaccion = async (
             tipoPremio: premio.tipo,
             indicePremio,
             fechaGiro: new Date(),
+            expiracionPremio: premio.expiracion,
             canjeado: false,
             codigoCanje: premio.tipo === "real" ? uuidv4() : null,
         };
@@ -190,21 +267,8 @@ export const getHistorialUsuario = async () => {
             : "Negocio eliminado";
         giros.push(giro);
     }
-    return giros;
-};
-
-export const borrarHistorial = async () => {
-    const user = auth.currentUser;
-    if (!user) throw new Error("Usuario no autenticado");
-    const q = query(
-        collection(db, "giros"),
-        where("usuarioId", "==", user.uid),
+    giros.sort(
+        (a, b) => (b.fechaGiro?.seconds || 0) - (a.fechaGiro?.seconds || 0),
     );
-    const querySnapshot = await getDocs(q);
-    const batch = writeBatch(db);
-    querySnapshot.forEach((doc) => {
-        batch.delete(doc.ref);
-    });
-    await batch.commit();
-    return { success: true };
+    return giros;
 };

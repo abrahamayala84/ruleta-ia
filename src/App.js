@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom"; // ← solo importas Routes y Route
+import { Routes, Route } from "react-router-dom";
 import { NavigationBar } from "./components/NavigationBar";
 import { Login } from "./pages/Login";
 import { Crear } from "./pages/Crear";
@@ -7,7 +7,7 @@ import { Agregar } from "./pages/Agregar";
 import { Ruleta } from "./pages/Ruleta";
 import { Perfil } from "./pages/Perfil";
 import { EditarNegocio } from "./pages/EditarNegocio";
-import { Canjear } from "./pages/Canjear";
+// import { Canjear } from "./pages/Canjear"; // si lo tienes
 
 function App() {
     return (
@@ -21,7 +21,7 @@ function App() {
                 <Route path="/ruleta/:id" element={<Ruleta />} />
                 <Route path="/perfil" element={<Perfil />} />
                 <Route path="/editar-negocio/:id" element={<EditarNegocio />} />
-                {<Route path="/canjear/:codigo" element={<Canjear />} />}
+                {/* <Route path="/canjear/:codigo" element={<Canjear />} /> */}
             </Routes>
         </>
     );

@@ -1,3 +1,4 @@
+// src/pages/Ruleta.jsx
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ListGroup, Spinner, Alert } from "react-bootstrap";
@@ -92,14 +93,11 @@ export const Ruleta = () => {
                 );
                 setGanador(resultado.indice + 1);
                 setMensaje(`¡Ganaste: ${resultado.premio}!`);
-                // Redirigir al perfil después de 2 segundos
+                // Redirigir al perfil después de 2 segundos (opcional)
                 setTimeout(() => navigate("/perfil"), 2000);
             } catch (error) {
                 console.error(error);
-                setMensaje(
-                    error.message ||
-                        "Error al registrar el giro. Intenta de nuevo.",
-                );
+                setMensaje(error.message); // Muestra el error (incluye "No tienes tiros suficientes...")
                 setGirando(false);
             }
         }, 3000);

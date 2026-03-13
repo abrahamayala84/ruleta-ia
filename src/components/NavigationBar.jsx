@@ -9,39 +9,50 @@ export const NavigationBar = () => {
     const navigate = useNavigate();
 
     useEffect(() => {
-        const unsubscribe = auth.onAuthStateChanged((user) => {
-            setUser(user);
-        });
+        const unsubscribe = auth.onAuthStateChanged((user) => setUser(user));
         return unsubscribe;
     }, []);
 
     const handleLogout = async () => {
-        try {
-            await logoutUsuario();
-            navigate("/login");
-        } catch (error) {
-            console.error("Error al cerrar sesión:", error);
-        }
+        await logoutUsuario();
+        navigate("/login");
     };
 
     return (
-        <Navbar bg="light" expand="lg">
-            <Navbar.Brand as={Link} to="/">
+        <Navbar
+            expand="lg"
+            style={{
+                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+            }}
+        >
+            <Navbar.Brand
+                as={Link}
+                to="/"
+                style={{ color: "white", fontWeight: "bold" }}
+            >
                 Ruleta App
             </Navbar.Brand>
             <Navbar.Toggle aria-controls="basic-navbar-nav" />
             <Navbar.Collapse id="basic-navbar-nav">
                 <Nav className="me-auto">
-                    <Nav.Link as={Link} to="/">
+                    <Nav.Link as={Link} to="/" style={{ color: "white" }}>
                         Inicio
                     </Nav.Link>
                     {!user && (
-                        <Nav.Link as={Link} to="/crear">
+                        <Nav.Link
+                            as={Link}
+                            to="/crear"
+                            style={{ color: "white" }}
+                        >
                             Registrarse
                         </Nav.Link>
                     )}
                     {user && (
-                        <Nav.Link as={Link} to="/perfil">
+                        <Nav.Link
+                            as={Link}
+                            to="/perfil"
+                            style={{ color: "white" }}
+                        >
                             Mi Perfil
                         </Nav.Link>
                     )}
@@ -49,11 +60,14 @@ export const NavigationBar = () => {
                 <Nav>
                     {user ? (
                         <>
-                            <Navbar.Text className="me-3">
+                            <Navbar.Text
+                                className="me-3"
+                                style={{ color: "white" }}
+                            >
                                 Hola, {user.displayName || user.email}
                             </Navbar.Text>
                             <Button
-                                variant="outline-danger"
+                                variant="outline-light"
                                 onClick={handleLogout}
                             >
                                 Cerrar sesión
@@ -61,7 +75,7 @@ export const NavigationBar = () => {
                         </>
                     ) : (
                         <Button
-                            variant="primary"
+                            variant="light"
                             onClick={() => navigate("/login")}
                         >
                             Iniciar sesión

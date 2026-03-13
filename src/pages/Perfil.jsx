@@ -1,3 +1,4 @@
+// src/pages/Perfil.jsx
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth } from "../firebase";
@@ -5,8 +6,10 @@ import {
     logoutUsuario,
     getHistorialUsuario,
     getMisNegocios,
-    borrarHistorial,
     borrarNegocio,
+    eliminarCuenta,
+    getTirosRestantes,
+    comprarPaquete,
 } from "../services/userServices";
 import {
     Button,
@@ -17,6 +20,8 @@ import {
     Modal,
     Row,
     Col,
+    Badge,
+    Form,
 } from "react-bootstrap";
 import { QRCodeCanvas as QRCode } from "qrcode.react";
 
@@ -24,28 +29,32 @@ export const Perfil = () => {
     const [user, setUser] = useState(null);
     const [historial, setHistorial] = useState([]);
     const [misNegocios, setMisNegocios] = useState([]);
+    const [tiros, setTiros] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [qrGiro, setQrGiro] = useState(null);
     const [showQr, setShowQr] = useState(false);
-    const [showConfirmBorrar, setShowConfirmBorrar] = useState(false);
     const [showConfirmBorrarNegocio, setShowConfirmBorrarNegocio] =
         useState(null);
+    const [showConfirmEliminarCuenta, setShowConfirmEliminarCuenta] =
+        useState(false);
+    const [showCompra, setShowCompra] = useState(false);
+    const [cantidadPaquetes, setCantidadPaquetes] = useState(1);
     const navigate = useNavigate();
 
     const cargarDatos = async (currentUser) => {
         try {
-            console.log("Cargando datos para usuario:", currentUser.uid);
-            const [hist, negocios] = await Promise.all([
+            const [hist, negocios, tirosRestantes] = await Promise.all([
                 getHistorialUsuario(),
                 getMisNegocios(),
+                getTirosRestantes(),
             ]);
-            console.log("Negocios obtenidos:", negocios);
             setHistorial(hist);
             setMisNegocios(negocios);
+            setTiros(tirosRestantes);
         } catch (err) {
-            console.error("Error al cargar datos:", err);
             setError("Error al cargar datos: " + err.message);
+            console.error(err);
         } finally {
             setLoading(false);
         }
@@ -53,7 +62,6 @@ export const Perfil = () => {
 
     useEffect(() => {
         const unsubscribe = auth.onAuthStateChanged((currentUser) => {
-            console.log("Auth state changed:", currentUser);
             if (currentUser) {
                 setUser(currentUser);
                 cargarDatos(currentUser);
@@ -69,27 +77,44 @@ export const Perfil = () => {
         navigate("/login");
     };
 
-    const handleBorrarHistorial = async () => {
-        try {
-            await borrarHistorial();
-            setHistorial([]);
-            setShowConfirmBorrar(false);
-            alert("Historial eliminado");
-        } catch (error) {
-            console.error(error);
-            alert("Error al borrar historial");
-        }
-    };
-
     const handleBorrarNegocio = async (negocioId) => {
+        if (!negocioId) {
+            alert("Error: ID de negocio no válido");
+            return;
+        }
         try {
             await borrarNegocio(negocioId);
             setMisNegocios(misNegocios.filter((n) => n.id !== negocioId));
             setShowConfirmBorrarNegocio(null);
-            alert("Negocio eliminado");
+            alert("Negocio eliminado correctamente");
         } catch (error) {
             console.error(error);
-            alert("Error al borrar negocio");
+            alert("Error al borrar negocio: " + error.message);
+        }
+    };
+
+    const handleEliminarCuenta = async () => {
+        try {
+            await eliminarCuenta();
+            navigate("/login");
+        } catch (error) {
+            console.error(error);
+            alert("Error al eliminar la cuenta: " + error.message);
+        } finally {
+            setShowConfirmEliminarCuenta(false);
+        }
+    };
+
+    const handleComprarPaquete = async () => {
+        try {
+            const result = await comprarPaquete(cantidadPaquetes);
+            setTiros((prev) => prev + result.tirosAgregados);
+            setShowCompra(false);
+            alert(
+                `¡Compra exitosa! Se agregaron ${result.tirosAgregados} tiros.`,
+            );
+        } catch (error) {
+            alert("Error al comprar: " + error.message);
         }
     };
 
@@ -121,8 +146,32 @@ export const Perfil = () => {
                     <p>
                         <strong>UID:</strong> {user?.uid}
                     </p>
-                    <Button variant="danger" onClick={handleLogout}>
-                        Cerrar sesión
+                    <div className="d-flex gap-2">
+                        <Button variant="danger" onClick={handleLogout}>
+                            Cerrar sesión
+                        </Button>
+                        <Button
+                            variant="outline-danger"
+                            onClick={() => setShowConfirmEliminarCuenta(true)}
+                        >
+                            Eliminar cuenta
+                        </Button>
+                    </div>
+                </Card.Body>
+            </Card>
+
+            {/* Mis Tiros (nueva sección) */}
+            <Card className="mb-4">
+                <Card.Header>Mis Tiros</Card.Header>
+                <Card.Body>
+                    <p>
+                        <strong>Tiros disponibles:</strong> {tiros}
+                    </p>
+                    <Button
+                        variant="success"
+                        onClick={() => setShowCompra(true)}
+                    >
+                        Comprar más tiros ($60 x 5 tiros)
                     </Button>
                 </Card.Body>
             </Card>
@@ -199,57 +248,93 @@ export const Perfil = () => {
             <Card className="mb-4">
                 <Card.Header>Premios obtenidos</Card.Header>
                 <Card.Body>
-                    <div className="d-flex justify-content-between align-items-center mb-3">
-                        <p>
-                            <strong>Total de giros:</strong> {historial.length}
-                        </p>
-                        {historial.length > 0 && (
-                            <Button
-                                variant="outline-danger"
-                                size="sm"
-                                onClick={() => setShowConfirmBorrar(true)}
-                            >
-                                Borrar historial
-                            </Button>
-                        )}
-                    </div>
+                    <p>
+                        <strong>Total de giros:</strong> {historial.length}
+                    </p>
                     {historial.filter((g) => g.tipoPremio === "real").length >
                     0 ? (
                         <ListGroup>
                             {historial
                                 .filter((g) => g.tipoPremio === "real")
-                                .map((giro) => (
-                                    <ListGroup.Item
-                                        key={giro.id}
-                                        className="d-flex justify-content-between align-items-center"
-                                    >
-                                        <span>
-                                            🏆 {giro.premioObtenido} -{" "}
-                                            <strong>
-                                                {giro.negocioNombre}
-                                            </strong>{" "}
-                                            -{" "}
-                                            {giro.fechaGiro?.seconds
-                                                ? new Date(
-                                                      giro.fechaGiro.seconds *
-                                                          1000,
-                                                  ).toLocaleDateString()
-                                                : "Fecha no disponible"}
-                                        </span>
-                                        {!giro.canjeado && giro.codigoCanje && (
-                                            <Button
-                                                size="sm"
-                                                variant="info"
-                                                onClick={() => {
-                                                    setQrGiro(giro);
-                                                    setShowQr(true);
-                                                }}
-                                            >
-                                                QR
-                                            </Button>
-                                        )}
-                                    </ListGroup.Item>
-                                ))}
+                                .map((giro) => {
+                                    const fechaGiro = giro.fechaGiro?.seconds
+                                        ? new Date(
+                                              giro.fechaGiro.seconds * 1000,
+                                          )
+                                        : null;
+                                    const fechaExp = giro.expiracionPremio
+                                        ?.seconds
+                                        ? new Date(
+                                              giro.expiracionPremio.seconds *
+                                                  1000,
+                                          )
+                                        : null;
+                                    const hoy = new Date();
+                                    const expirado = fechaExp
+                                        ? fechaExp < hoy
+                                        : false;
+
+                                    return (
+                                        <ListGroup.Item
+                                            key={giro.id}
+                                            className="d-flex justify-content-between align-items-center"
+                                        >
+                                            <div>
+                                                <span>
+                                                    🏆{" "}
+                                                    <strong>
+                                                        {giro.premioObtenido}
+                                                    </strong>
+                                                </span>
+                                                <br />
+                                                <small className="text-muted">
+                                                    Negocio:{" "}
+                                                    {giro.negocioNombre} |
+                                                    Obtenido:{" "}
+                                                    {fechaGiro
+                                                        ? fechaGiro.toLocaleDateString()
+                                                        : "?"}
+                                                </small>
+                                                {fechaExp && (
+                                                    <div>
+                                                        <small
+                                                            className={
+                                                                expirado
+                                                                    ? "text-danger"
+                                                                    : "text-warning"
+                                                            }
+                                                        >
+                                                            {expirado
+                                                                ? "Expirado"
+                                                                : `Expira: ${fechaExp.toLocaleDateString()}`}
+                                                        </small>
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div>
+                                                {!giro.canjeado &&
+                                                    giro.codigoCanje &&
+                                                    !expirado && (
+                                                        <Button
+                                                            size="sm"
+                                                            variant="info"
+                                                            onClick={() => {
+                                                                setQrGiro(giro);
+                                                                setShowQr(true);
+                                                            }}
+                                                        >
+                                                            QR
+                                                        </Button>
+                                                    )}
+                                                {expirado && (
+                                                    <Badge bg="secondary">
+                                                        Expirado
+                                                    </Badge>
+                                                )}
+                                            </div>
+                                        </ListGroup.Item>
+                                    );
+                                })}
                         </ListGroup>
                     ) : (
                         <p>Aún no has ganado premios reales. ¡Sigue jugando!</p>
@@ -257,7 +342,7 @@ export const Perfil = () => {
                 </Card.Body>
             </Card>
 
-            {/* Suscripción */}
+            {/* Suscripción (placeholder) */}
             <Card>
                 <Card.Header>Suscripción y métodos de pago</Card.Header>
                 <Card.Body>
@@ -298,11 +383,21 @@ export const Perfil = () => {
                                 <strong>Negocio:</strong> {qrGiro.negocioNombre}
                             </p>
                             <p>
-                                <strong>Fecha:</strong>{" "}
-                                {new Date(
-                                    qrGiro.fechaGiro?.seconds * 1000,
-                                ).toLocaleDateString()}
+                                <strong>Fecha obtenido:</strong>{" "}
+                                {qrGiro.fechaGiro?.seconds
+                                    ? new Date(
+                                          qrGiro.fechaGiro.seconds * 1000,
+                                      ).toLocaleDateString()
+                                    : "?"}
                             </p>
+                            {qrGiro.expiracionPremio?.seconds && (
+                                <p>
+                                    <strong>Expira:</strong>{" "}
+                                    {new Date(
+                                        qrGiro.expiracionPremio.seconds * 1000,
+                                    ).toLocaleDateString()}
+                                </p>
+                            )}
                         </>
                     )}
                 </Modal.Body>
@@ -316,32 +411,7 @@ export const Perfil = () => {
                 </Modal.Footer>
             </Modal>
 
-            {/* Modal confirmar borrar historial */}
-            <Modal
-                show={showConfirmBorrar}
-                onHide={() => setShowConfirmBorrar(false)}
-            >
-                <Modal.Header closeButton>
-                    <Modal.Title>Borrar historial</Modal.Title>
-                </Modal.Header>
-                <Modal.Body>
-                    ¿Estás seguro de que deseas borrar todo tu historial de
-                    giros? Esta acción no se puede deshacer.
-                </Modal.Body>
-                <Modal.Footer>
-                    <Button
-                        variant="secondary"
-                        onClick={() => setShowConfirmBorrar(false)}
-                    >
-                        Cancelar
-                    </Button>
-                    <Button variant="danger" onClick={handleBorrarHistorial}>
-                        Borrar
-                    </Button>
-                </Modal.Footer>
-            </Modal>
-
-            {/* Modal confirmar borrar negocio */}
+            {/* Modal confirmar eliminar negocio */}
             <Modal
                 show={!!showConfirmBorrarNegocio}
                 onHide={() => setShowConfirmBorrarNegocio(null)}
@@ -367,6 +437,68 @@ export const Perfil = () => {
                         }
                     >
                         Eliminar
+                    </Button>
+                </Modal.Footer>
+            </Modal>
+
+            {/* Modal confirmar eliminar cuenta */}
+            <Modal
+                show={showConfirmEliminarCuenta}
+                onHide={() => setShowConfirmEliminarCuenta(false)}
+            >
+                <Modal.Header closeButton>
+                    <Modal.Title>Eliminar cuenta</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    ¿Estás seguro de que deseas eliminar tu cuenta? Esta acción
+                    es irreversible y eliminará todos tus datos.
+                </Modal.Body>
+                <Modal.Footer>
+                    <Button
+                        variant="secondary"
+                        onClick={() => setShowConfirmEliminarCuenta(false)}
+                    >
+                        Cancelar
+                    </Button>
+                    <Button variant="danger" onClick={handleEliminarCuenta}>
+                        Eliminar cuenta
+                    </Button>
+                </Modal.Footer>
+            </Modal>
+
+            {/* Modal comprar paquetes */}
+            <Modal show={showCompra} onHide={() => setShowCompra(false)}>
+                <Modal.Header closeButton>
+                    <Modal.Title>Comprar paquetes de tiros</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <p>Cada paquete de 5 tiros cuesta $60 MXN.</p>
+                    <Form.Group>
+                        <Form.Label>Número de paquetes</Form.Label>
+                        <Form.Control
+                            type="number"
+                            min="1"
+                            value={cantidadPaquetes}
+                            onChange={(e) =>
+                                setCantidadPaquetes(
+                                    parseInt(e.target.value) || 1,
+                                )
+                            }
+                        />
+                    </Form.Group>
+                    <p className="mt-2">
+                        Total a pagar: ${cantidadPaquetes * 60} MXN
+                    </p>
+                </Modal.Body>
+                <Modal.Footer>
+                    <Button
+                        variant="secondary"
+                        onClick={() => setShowCompra(false)}
+                    >
+                        Cancelar
+                    </Button>
+                    <Button variant="primary" onClick={handleComprarPaquete}>
+                        Pagar
                     </Button>
                 </Modal.Footer>
             </Modal>
