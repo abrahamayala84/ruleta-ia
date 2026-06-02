@@ -1,97 +1,81 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Form, Button, Alert } from "react-bootstrap";
-import { creaUsuario } from "../services/userServices";
+import React, { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { createUserWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../firebase";
 
-export const Crear = () => {
-    const [name, setName] = useState("");
+function Crear() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [confirm, setConfirm] = useState("");
     const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError("");
-        setLoading(true);
-
-        if (!name || !email || !password) {
-            setError("Todos los campos son obligatorios");
-            setLoading(false);
+        if (password !== confirm) {
+            setError("Las contraseñas no coinciden");
             return;
         }
-        if (password.length < 6) {
-            setError("La contraseña debe tener al menos 6 caracteres");
-            setLoading(false);
-            return;
-        }
-
         try {
-            await creaUsuario(name, email, password);
-            alert("Registro exitoso");
-            navigate("/");
-        } catch (error) {
-            if (error.code === "auth/email-already-in-use") {
-                setError("El email ya está registrado");
-            } else if (error.code === "auth/invalid-email") {
-                setError("El formato del email no es válido");
+            await createUserWithEmailAndPassword(auth, email, password);
+            navigate("/login"); // Redirige al login después del registro
+        } catch (err) {
+            if (err.code === "auth/email-already-in-use") {
+                setError("Este correo ya está registrado");
             } else {
-                setError("Error al crear usuario. Intenta de nuevo.");
+                setError("Error al crear la cuenta");
             }
-        } finally {
-            setLoading(false);
+            console.error(err);
         }
     };
 
     return (
-        <div className="container mt-5" style={{ maxWidth: "400px" }}>
-            <h2 className="text-center mb-4">Crear Cuenta</h2>
-            {error && <Alert variant="danger">{error}</Alert>}
-            <Form onSubmit={handleSubmit}>
-                <Form.Group className="mb-3">
-                    <Form.Label>Nombre</Form.Label>
-                    <Form.Control
-                        type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        disabled={loading}
-                        required
-                    />
-                </Form.Group>
-                <Form.Group className="mb-3">
-                    <Form.Label>Correo electrónico</Form.Label>
-                    <Form.Control
+        <div className="form-container">
+            <h2>Crear cuenta</h2>
+            {error && (
+                <p style={{ color: "#f15bb5", textAlign: "center" }}>{error}</p>
+            )}
+            <form onSubmit={handleSubmit}>
+                <div className="form-group">
+                    <label>Correo electrónico</label>
+                    <input
                         type="email"
+                        placeholder="email@ejemplo.com"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        disabled={loading}
                         required
                     />
-                </Form.Group>
-                <Form.Group className="mb-3">
-                    <Form.Label>Contraseña</Form.Label>
-                    <Form.Control
+                </div>
+                <div className="form-group">
+                    <label>Contraseña</label>
+                    <input
                         type="password"
+                        placeholder="Contraseña"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        disabled={loading}
                         required
                     />
-                </Form.Group>
-                console.log("Usuario autenticado:", auth.currentUser);
-                <Button
-                    variant="primary"
-                    type="submit"
-                    disabled={loading}
-                    className="w-100"
-                >
-                    {loading ? "Registrando..." : "Registrarse"}
-                </Button>
-            </Form>
-            <div className="mt-3 text-center">
-                ¿Ya tienes cuenta? <a href="/login">Inicia sesión</a>
-            </div>
+                </div>
+                <div className="form-group">
+                    <label>Confirmar contraseña</label>
+                    <input
+                        type="password"
+                        placeholder="Repite la contraseña"
+                        value={confirm}
+                        onChange={(e) => setConfirm(e.target.value)}
+                        required
+                    />
+                </div>
+                <button type="submit" className="btn-primary">
+                    Registrarse
+                </button>
+                <p style={{ marginTop: "15px", textAlign: "center" }}>
+                    ¿Ya tienes cuenta? <Link to="/login">Inicia sesión</Link>
+                </p>
+            </form>
         </div>
     );
-};
+}
+
+export default Crear;

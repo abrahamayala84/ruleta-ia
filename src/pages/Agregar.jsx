@@ -1,381 +1,431 @@
-import { Button } from "react-bootstrap";
-import { useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import Form from "react-bootstrap/Form";
-import Modal from "react-bootstrap/Modal";
-import { crearNegocio } from "../services/userServices";
-import { auth, storage } from "../firebase";
+import { db, auth, storage } from "../firebase";
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-
-export const Agregar = () => {
-    const [nombre, setNombre] = useState("");
-    const [genero, setGenero] = useState("");
-    const [telefonos, setTelefonos] = useState("");
-    const [redesSociales, setRedesSociales] = useState("");
-    const [logo, setLogo] = useState(null);
-    const [premios, setPremios] = useState(
-        Array.from({ length: 12 }, () => ({
-            tipo: "real",
-            nombre: "",
-            usos: 0,
-            expiracion: "",
-        })),
-    );
-    const [show, setShow] = useState(false);
-    const [loading, setLoading] = useState(false);
+import { updateDoc, doc } from "firebase/firestore";
+function Agregar() {
     const navigate = useNavigate();
+    const [loading, setLoading] = useState(false);
+    const [selectedImage, setSelectedImage] = useState(null);
+    const [imagePreview, setImagePreview] = useState(null);
+    const [imageError, setImageError] = useState("");
 
-    if (!auth.currentUser) {
-        navigate("/login");
-        return null;
-    }
+    const [business, setBusiness] = useState({
+        name: "",
+        phone: "",
+        address: "",
+        category: "",
+        social: "",
+        prizes: Array(8).fill({
+            isFollow: false,
+            name: "",
+            available: 0,
+            expiry: "",
+        }),
+    });
 
-    const handleClose = () => setShow(false);
-    const handleShow = () => setShow(true);
+    const handleImageChange = (e) => {
+        const file = e.target.files[0];
+        setImageError("");
 
-    const handlePremioChange = (index, field, value) => {
-        const nuevos = [...premios];
-        nuevos[index][field] = value;
-        setPremios(nuevos);
-    };
-
-    const handleTipoChange = (index, esSigue) => {
-        const nuevos = [...premios];
-        if (esSigue) {
-            nuevos[index] = {
-                tipo: "sigue",
-                nombre: "Sigue participando",
-                usos: 0,
-                expiracion: "",
-            };
-        } else {
-            nuevos[index] = {
-                tipo: "real",
-                nombre: "",
-                usos: 0,
-                expiracion: "",
-            };
-        }
-        setPremios(nuevos);
-    };
-
-    const handleVerify = () => {
-        if (!nombre || !telefonos || !genero) {
-            alert("Por favor completa todos los campos del negocio");
-            return;
-        }
-        const tieneAlgunPremio = premios.some(
-            (p) =>
-                p.tipo === "sigue" ||
-                (p.tipo === "real" && p.nombre.trim() !== ""),
-        );
-        if (!tieneAlgunPremio) {
-            alert(
-                "Debes agregar al menos un premio (real o 'sigue participando')",
-            );
-            return;
-        }
-        handleShow();
-    };
-
-    const handleSubmit = async () => {
-        setLoading(true);
-        try {
-            let logoURL = null;
-            if (logo) {
-                const storageRef = ref(
-                    storage,
-                    `logos/${auth.currentUser.uid}/${Date.now()}_${logo.name}`,
+        if (file) {
+            // Validar tipo de archivo
+            if (!file.type.startsWith("image/")) {
+                setImageError(
+                    "Por favor selecciona una imagen válida (JPG, PNG, GIF)",
                 );
-                await uploadBytes(storageRef, logo);
-                logoURL = await getDownloadURL(storageRef);
+                return;
             }
 
-            const premiosConLimites = premios
-                .filter(
-                    (p) =>
-                        p.tipo === "sigue" ||
-                        (p.tipo === "real" && p.nombre.trim() !== ""),
-                )
-                .map((p) => {
-                    let fechaExpiracion = null;
-                    const now = new Date();
-                    if (p.expiracion === "1d") {
-                        fechaExpiracion = new Date(
-                            now.setDate(now.getDate() + 1),
-                        );
-                    } else if (p.expiracion === "1w") {
-                        fechaExpiracion = new Date(
-                            now.setDate(now.getDate() + 7),
-                        );
-                    } else if (p.expiracion === "1m") {
-                        fechaExpiracion = new Date(
-                            now.setMonth(now.getMonth() + 1),
-                        );
-                    }
-                    return {
-                        nombre:
-                            p.tipo === "sigue"
-                                ? "Sigue participando"
-                                : p.nombre,
-                        tipo: p.tipo,
-                        usosRestantes:
-                            p.tipo === "sigue"
-                                ? Infinity
-                                : p.usos === 0
-                                  ? Infinity
-                                  : p.usos,
-                        expiracion: p.tipo === "sigue" ? null : fechaExpiracion,
-                    };
-                });
+            // Validar tamaño (máximo 2MB)
+            if (file.size > 2 * 1024 * 1024) {
+                setImageError("La imagen no debe superar los 2MB");
+                return;
+            }
 
+            setSelectedImage(file);
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                setImagePreview(reader.result);
+            };
+            reader.readAsDataURL(file);
+        }
+    };
+
+    const handlePrizeChange = (index, field, value) => {
+        const newPrizes = [...business.prizes];
+        newPrizes[index] = { ...newPrizes[index], [field]: value };
+        setBusiness({ ...business, prizes: newPrizes });
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+
+        try {
+            const user = auth.currentUser;
+            if (!user) {
+                alert("Debes iniciar sesión");
+                navigate("/login");
+                return;
+            }
+
+            // Validar campos obligatorios
+            if (!business.name.trim()) {
+                alert("El nombre del negocio es obligatorio");
+                setLoading(false);
+                return;
+            }
+
+            if (!business.category.trim()) {
+                alert("La categoría es obligatoria");
+                setLoading(false);
+                return;
+            }
+
+            // Crear documento temporal
             const negocioData = {
-                nombre,
-                telefonos,
-                genero,
-                redesSociales,
-                creadoPor: auth.currentUser.uid,
-                fechaCreacion: new Date(),
-                premios: premiosConLimites,
-                logoURL,
+                name: business.name.trim(),
+                phone: business.phone.trim() || "No especificado",
+                address: business.address.trim() || "No especificada",
+                category: business.category.trim(),
+                social: business.social.trim() || "",
+                userId: user.uid,
+                userEmail: user.email,
+                createdAt: serverTimestamp(),
+                historial: [],
+                prizes: business.prizes.map((prize) => ({
+                    isFollow: prize.isFollow || false,
+                    nombre: prize.isFollow
+                        ? "Sigue participando"
+                        : prize.name.trim() || "Premio",
+                    disponibles: prize.isFollow
+                        ? 0
+                        : Number(prize.available) || 0,
+                    expiracion: prize.isFollow
+                        ? "Sin expiración"
+                        : prize.expiry || "",
+                    tipo: prize.isFollow ? "sigue" : "premio",
+                })),
             };
 
-            await crearNegocio(negocioData);
-            alert("Negocio creado exitosamente");
-            navigate("/dashboard");
+            // Guardar en Firestore
+            const docRef = await addDoc(
+                collection(db, "negocios"),
+                negocioData,
+            );
+
+            // Subir imagen si existe
+            if (selectedImage) {
+                const imageRef = ref(
+                    storage,
+                    `logos/${user.uid}/${docRef.id}/logo.png`,
+                );
+                await uploadBytes(imageRef, selectedImage);
+                const imageUrl = await getDownloadURL(imageRef);
+                await updateDoc(doc(db, "negocios", docRef.id), {
+                    logoURL: imageUrl,
+                });
+            }
+
+            alert("✅ ¡Negocio creado exitosamente!");
+            navigate("/");
         } catch (error) {
-            console.error(error);
-            alert("Error al crear negocio. Intenta de nuevo.");
+            console.error("Error:", error);
+            alert(`❌ Error: ${error.message}`);
         } finally {
             setLoading(false);
-            handleClose();
         }
+    };
+
+    // Helper para obtener fecha actual en formato YYYY-MM-DD
+    const getTodayDate = () => {
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, "0");
+        const dd = String(today.getDate()).padStart(2, "0");
+        return `${yyyy}-${mm}-${dd}`;
     };
 
     return (
-        <div className="container mt-4">
-            <h1>Registra tu Empresa</h1>
-            <h4>{auth.currentUser?.displayName || auth.currentUser?.email}</h4>
-            <Form>
-                <Form.Group className="mb-3">
-                    <Form.Label>
-                        <h5>Logo</h5>
-                    </Form.Label>
-                    <Form.Control
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => setLogo(e.target.files[0])}
-                        disabled={loading}
-                    />
-                </Form.Group>
-                <Form.Group className="mb-3">
-                    <Form.Label>
-                        <h5>Nombre</h5>
-                    </Form.Label>
-                    <Form.Control
-                        type="text"
-                        value={nombre}
-                        onChange={(e) => setNombre(e.target.value)}
-                        placeholder="Nombre del negocio"
-                        disabled={loading}
-                    />
-                </Form.Group>
-                <Form.Group className="mb-3">
-                    <Form.Label>
-                        <h5>Teléfonos</h5>
-                    </Form.Label>
-                    <Form.Control
-                        type="text"
-                        value={telefonos}
-                        onChange={(e) => setTelefonos(e.target.value)}
-                        placeholder="Teléfono de contacto"
-                        disabled={loading}
-                    />
-                </Form.Group>
-                <Form.Group className="mb-3">
-                    <Form.Label>
-                        <h5>Género / Categoría</h5>
-                    </Form.Label>
-                    <Form.Control
-                        type="text"
-                        value={genero}
-                        onChange={(e) => setGenero(e.target.value)}
-                        placeholder="ej. Restaurante"
-                        disabled={loading}
-                    />
-                </Form.Group>
-                <Form.Group className="mb-3">
-                    <Form.Label>
-                        <h5>Redes Sociales (opcional)</h5>
-                    </Form.Label>
-                    <Form.Control
-                        type="text"
-                        value={redesSociales}
-                        onChange={(e) => setRedesSociales(e.target.value)}
-                        placeholder="https://facebook.com/tupagina, https://instagram.com/tuusuario"
-                        disabled={loading}
-                    />
-                    <Form.Text className="text-muted">
-                        Puedes poner uno o varios enlaces separados por comas.
-                    </Form.Text>
-                </Form.Group>
+        <div className="business-form">
+            <h2>Registra tu Empresa</h2>
 
-                <h3>Premios y Descuentos</h3>
-                <p className="text-muted">
-                    Marca "Sigue participando" para casillas sin premio
-                    tangible. Completa los datos solo para premios reales.
-                </p>
-
-                {premios.map((premio, index) => (
-                    <div key={index} className="premio-block">
-                        <div className="posicion-titulo">
-                            Posición {index + 1}
+            <form onSubmit={handleSubmit}>
+                {/* ===== SECCIÓN DEL LOGO ===== */}
+                <div className="form-section">
+                    <h3>📸 Logo del Negocio</h3>
+                    <div className="logo-upload-area">
+                        <div className="logo-preview">
+                            {imagePreview ? (
+                                <img
+                                    src={imagePreview}
+                                    alt="Preview"
+                                    className="logo-preview-img"
+                                />
+                            ) : (
+                                <div className="logo-placeholder">🎰</div>
+                            )}
                         </div>
-                        <Form.Group className="mb-2">
-                            <Form.Check
-                                type="checkbox"
-                                label="¿Es 'Sigue participando'? (sin premio real)"
-                                checked={premio.tipo === "sigue"}
-                                onChange={(e) =>
-                                    handleTipoChange(index, e.target.checked)
-                                }
-                                disabled={loading}
-                            />
-                        </Form.Group>
-                        {premio.tipo === "real" && (
-                            <>
-                                <Form.Group className="mb-2">
-                                    <Form.Label>Nombre del premio</Form.Label>
-                                    <Form.Control
-                                        type="text"
-                                        value={premio.nombre}
-                                        onChange={(e) =>
-                                            handlePremioChange(
-                                                index,
-                                                "nombre",
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="Ej. 10% de descuento"
-                                        disabled={loading}
-                                    />
-                                </Form.Group>
-                                <Form.Group className="mb-2">
-                                    <Form.Label>
-                                        Usos disponibles (0 = ilimitado)
-                                    </Form.Label>
-                                    <Form.Control
-                                        type="number"
-                                        min="0"
-                                        value={premio.usos}
-                                        onChange={(e) =>
-                                            handlePremioChange(
-                                                index,
-                                                "usos",
-                                                parseInt(e.target.value) || 0,
-                                            )
-                                        }
-                                        disabled={loading}
-                                    />
-                                </Form.Group>
-                                <Form.Group className="mb-2">
-                                    <Form.Label>Vigencia</Form.Label>
-                                    <Form.Select
-                                        value={premio.expiracion}
-                                        onChange={(e) =>
-                                            handlePremioChange(
-                                                index,
-                                                "expiracion",
-                                                e.target.value,
-                                            )
-                                        }
-                                        disabled={loading}
-                                    >
-                                        <option value="">Sin expiración</option>
-                                        <option value="1d">1 día</option>
-                                        <option value="1w">1 semana</option>
-                                        <option value="1m">1 mes</option>
-                                    </Form.Select>
-                                </Form.Group>
-                            </>
-                        )}
+                        <div className="logo-upload-controls">
+                            <label className="upload-btn">
+                                Seleccionar Imagen
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleImageChange}
+                                    style={{ display: "none" }}
+                                />
+                            </label>
+                            {imagePreview && (
+                                <button
+                                    type="button"
+                                    className="clear-btn"
+                                    onClick={() => {
+                                        setSelectedImage(null);
+                                        setImagePreview(null);
+                                    }}
+                                >
+                                    Eliminar
+                                </button>
+                            )}
+                            <p className="input-help">
+                                Formatos: JPG, PNG, GIF. Máx. 2MB
+                            </p>
+                            {imageError && (
+                                <p className="error-text">{imageError}</p>
+                            )}
+                        </div>
                     </div>
-                ))}
+                </div>
 
-                <Button
-                    variant="primary"
-                    onClick={handleVerify}
-                    disabled={loading}
-                >
-                    Verificar y crear
-                </Button>
-            </Form>
+                {/* ===== DATOS DEL NEGOCIO ===== */}
+                <div className="form-section">
+                    <h3>🏪 Datos del Negocio</h3>
 
-            <Modal
-                show={show}
-                onHide={handleClose}
-                backdrop="static"
-                keyboard={false}
-            >
-                <Modal.Header closeButton>
-                    <Modal.Title>{nombre}</Modal.Title>
-                </Modal.Header>
-                <Modal.Body>
-                    <p>
-                        <strong>Teléfono:</strong> {telefonos}
-                    </p>
-                    <p>
-                        <strong>Género:</strong> {genero}
-                    </p>
-                    {redesSociales && (
-                        <p>
-                            <strong>Redes:</strong> {redesSociales}
+                    <div className="form-row">
+                        <div className="form-group">
+                            <label>Nombre del Negocio *</label>
+                            <input
+                                type="text"
+                                placeholder="Ej: Pizzería Roma"
+                                value={business.name}
+                                onChange={(e) =>
+                                    setBusiness({
+                                        ...business,
+                                        name: e.target.value,
+                                    })
+                                }
+                                required
+                            />
+                            <p className="input-help">
+                                Nombre comercial que aparecerá en la ruleta
+                            </p>
+                        </div>
+                        <div className="form-group">
+                            <label>Categoría *</label>
+                            <input
+                                type="text"
+                                placeholder="Ej: Restaurante, Tienda, Servicios"
+                                value={business.category}
+                                onChange={(e) =>
+                                    setBusiness({
+                                        ...business,
+                                        category: e.target.value,
+                                    })
+                                }
+                                required
+                            />
+                            <p className="input-help">
+                                Ej: Restaurante, Tienda de Ropa, Servicios
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="form-row">
+                        <div className="form-group">
+                            <label>Teléfono</label>
+                            <input
+                                type="tel"
+                                placeholder="Teléfono de contacto"
+                                value={business.phone}
+                                onChange={(e) =>
+                                    setBusiness({
+                                        ...business,
+                                        phone: e.target.value,
+                                    })
+                                }
+                            />
+                            <p className="input-help">
+                                Número de contacto para los clientes
+                            </p>
+                        </div>
+                        <div className="form-group">
+                            <label>Dirección</label>
+                            <input
+                                type="text"
+                                placeholder="Dirección del negocio"
+                                value={business.address}
+                                onChange={(e) =>
+                                    setBusiness({
+                                        ...business,
+                                        address: e.target.value,
+                                    })
+                                }
+                            />
+                            <p className="input-help">
+                                Ubicación física del establecimiento
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="form-group">
+                        <label>Redes Sociales (opcional)</label>
+                        <input
+                            type="url"
+                            placeholder="https://facebook.com/tu-negocio"
+                            value={business.social}
+                            onChange={(e) =>
+                                setBusiness({
+                                    ...business,
+                                    social: e.target.value,
+                                })
+                            }
+                        />
+                        <p className="input-help">
+                            Facebook, Instagram, WhatsApp o sitio web
                         </p>
-                    )}
-                    <h5>Premios:</h5>
-                    <ul>
-                        {premios
-                            .filter(
-                                (p) =>
-                                    p.tipo === "sigue" ||
-                                    (p.tipo === "real" &&
-                                        p.nombre.trim() !== ""),
-                            )
-                            .map((p, i) => (
-                                <li key={i}>
-                                    {p.tipo === "sigue"
-                                        ? "🎲 Sigue participando"
-                                        : `🎁 ${p.nombre} - Usos: ${p.usos === 0 ? "Ilimitado" : p.usos} - Vigencia: ${
-                                              p.expiracion === "1d"
-                                                  ? "1 día"
-                                                  : p.expiracion === "1w"
-                                                    ? "1 semana"
-                                                    : p.expiracion === "1m"
-                                                      ? "1 mes"
-                                                      : "Sin expiración"
-                                          }`}
-                                </li>
-                            ))}
-                    </ul>
-                    {logo && <p>📸 Se subirá un logo.</p>}
-                </Modal.Body>
-                <Modal.Footer>
-                    <Button
-                        variant="secondary"
-                        onClick={handleClose}
-                        disabled={loading}
-                    >
-                        Cancelar
-                    </Button>
-                    <Button
-                        variant="primary"
-                        onClick={handleSubmit}
-                        disabled={loading}
-                    >
-                        {loading ? "Guardando..." : "Confirmar"}
-                    </Button>
-                </Modal.Footer>
-            </Modal>
+                    </div>
+                </div>
+
+                {/* ===== PREMIOS DE LA RULETA ===== */}
+                <div className="form-section">
+                    <h3>🎁 Premios de la Ruleta (8 posiciones)</h3>
+                    <p className="section-help">
+                        Completa los premios para cada posición de la ruleta.
+                        Los clientes ganarán el premio donde caiga la flecha.
+                    </p>
+
+                    <div className="prizes-grid">
+                        {business.prizes.map((prize, idx) => (
+                            <div key={idx} className="prize-card">
+                                <h4>Posición {idx + 1}</h4>
+
+                                <div className="checkbox-group">
+                                    <input
+                                        type="checkbox"
+                                        id={`follow-${idx}`}
+                                        checked={prize.isFollow}
+                                        onChange={(e) =>
+                                            handlePrizeChange(
+                                                idx,
+                                                "isFollow",
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    <label htmlFor={`follow-${idx}`}>
+                                        Marcar como "Sigue participando" (sin
+                                        premio)
+                                    </label>
+                                </div>
+
+                                {!prize.isFollow && (
+                                    <>
+                                        <div className="form-group">
+                                            <label>Nombre del premio</label>
+                                            <input
+                                                type="text"
+                                                placeholder="Ej: 10% de descuento, Producto gratis"
+                                                value={prize.name}
+                                                onChange={(e) =>
+                                                    handlePrizeChange(
+                                                        idx,
+                                                        "name",
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                            <p className="input-help">
+                                                Ejemplo: "20% de descuento",
+                                                "Café gratis"
+                                            </p>
+                                        </div>
+
+                                        <div className="form-row">
+                                            <div className="form-group">
+                                                <label>
+                                                    Cantidad disponible
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    placeholder="0 = Ilimitado"
+                                                    value={prize.available}
+                                                    onChange={(e) =>
+                                                        handlePrizeChange(
+                                                            idx,
+                                                            "available",
+                                                            parseInt(
+                                                                e.target.value,
+                                                            ),
+                                                        )
+                                                    }
+                                                    min="0"
+                                                />
+                                                <p className="input-help">
+                                                    Número de premios
+                                                    disponibles (0 = sin límite)
+                                                </p>
+                                            </div>
+
+                                            <div className="form-group">
+                                                <label>
+                                                    Fecha de expiración
+                                                </label>
+                                                <input
+                                                    type="date"
+                                                    value={prize.expiry}
+                                                    onChange={(e) =>
+                                                        handlePrizeChange(
+                                                            idx,
+                                                            "expiry",
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    min={getTodayDate()}
+                                                />
+                                                <p className="input-help">
+                                                    Fecha límite para canjear el
+                                                    premio
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
+
+                                {prize.isFollow && (
+                                    <div className="info-message">
+                                        <span>🔄</span>
+                                        <p>
+                                            Esta posición no dará premio. El
+                                            cliente podrá volver a intentar.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <button type="submit" className="submit-btn" disabled={loading}>
+                    {loading ? "⏳ Guardando..." : "💾 Guardar Negocio"}
+                </button>
+            </form>
         </div>
     );
-};
+}
+
+// Función auxiliar para updateDoc (agregar al inicio del archivo)
+
+export default Agregar;

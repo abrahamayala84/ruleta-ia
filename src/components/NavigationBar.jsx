@@ -1,88 +1,55 @@
-import { useEffect, useState } from "react";
+import React from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
-import { logoutUsuario } from "../services/userServices";
-import { Navbar, Nav, Button } from "react-bootstrap";
 
-export const NavigationBar = () => {
-    const [user, setUser] = useState(null);
+function NavigationBar({ user }) {
     const navigate = useNavigate();
 
-    useEffect(() => {
-        const unsubscribe = auth.onAuthStateChanged((user) => setUser(user));
-        return unsubscribe;
-    }, []);
-
     const handleLogout = async () => {
-        await logoutUsuario();
-        navigate("/login");
+        try {
+            await signOut(auth);
+            navigate("/login");
+        } catch (error) {
+            console.error("Error al cerrar sesión:", error);
+        }
     };
 
     return (
-        <Navbar
-            expand="lg"
-            style={{
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-            }}
-        >
-            <Navbar.Brand
-                as={Link}
-                to="/"
-                style={{ color: "white", fontWeight: "bold" }}
-            >
-                Ruleta App
-            </Navbar.Brand>
-            <Navbar.Toggle aria-controls="basic-navbar-nav" />
-            <Navbar.Collapse id="basic-navbar-nav">
-                <Nav className="me-auto">
-                    <Nav.Link as={Link} to="/" style={{ color: "white" }}>
-                        Inicio
-                    </Nav.Link>
-                    {!user && (
-                        <Nav.Link
-                            as={Link}
-                            to="/crear"
-                            style={{ color: "white" }}
+        <nav className="navbar">
+            <div className="logo">
+                <Link to={user ? "/" : "/login"}>🎰 Ruleta App</Link>
+            </div>
+            <div className="nav-links">
+                {user ? (
+                    <>
+                        <Link to="/">Inicio</Link>
+                        <Link to="/canjear">🎁 Canjear</Link>
+                        <Link
+                            to="/gestion-productos"
+                            className="btn-gestion-nav"
                         >
-                            Registrarse
-                        </Nav.Link>
-                    )}
-                    {user && (
-                        <Nav.Link
-                            as={Link}
-                            to="/perfil"
-                            style={{ color: "white" }}
-                        >
-                            Mi Perfil
-                        </Nav.Link>
-                    )}
-                </Nav>
-                <Nav>
-                    {user ? (
-                        <>
-                            <Navbar.Text
-                                className="me-3"
-                                style={{ color: "white" }}
-                            >
-                                Hola, {user.displayName || user.email}
-                            </Navbar.Text>
-                            <Button
-                                variant="outline-light"
+                            📦 Gestión
+                        </Link>
+                        <Link to="/perfil">Mi Perfil</Link>
+                        <div className="user-info">
+                            <span>
+                                Hola, {user.email?.split("@")[0] || "Usuario"}
+                            </span>
+                            <button
                                 onClick={handleLogout}
+                                className="logout-btn"
                             >
                                 Cerrar sesión
-                            </Button>
-                        </>
-                    ) : (
-                        <Button
-                            variant="light"
-                            onClick={() => navigate("/login")}
-                        >
-                            Iniciar sesión
-                        </Button>
-                    )}
-                </Nav>
-            </Navbar.Collapse>
-        </Navbar>
+                            </button>
+                        </div>
+                    </>
+                ) : (
+                    <Link to="/login">Iniciar sesión</Link>
+                )}
+            </div>
+        </nav>
     );
-};
+}
+
+export default NavigationBar;

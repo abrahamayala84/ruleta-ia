@@ -1,4 +1,4 @@
-// src/services/userServices.js
+// src/services/userServices.jsx
 import {
     createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
@@ -11,16 +11,15 @@ import {
     setDoc,
     getDoc,
     collection,
-    addDoc,
     getDocs,
     query,
     where,
-    runTransaction,
     updateDoc,
     writeBatch,
     deleteDoc,
     increment,
 } from "firebase/firestore";
+import { getFunctions, httpsCallable } from "firebase/functions";
 import { auth, db } from "../firebase";
 import { v4 as uuidv4 } from "uuid";
 
@@ -41,7 +40,7 @@ export const creaUsuario = async (name, email, password) => {
         name,
         email,
         fechaRegistro: new Date(),
-        tirosRestantes: 0, // Inicialmente sin tiros (o puedes poner 5 para bienvenida)
+        tirosRestantes: 0,
     });
     return { success: true, user };
 };
@@ -64,24 +63,21 @@ export const eliminarCuenta = async () => {
     const user = auth.currentUser;
     if (!user) throw new Error("Usuario no autenticado");
 
-    // Eliminar todos los giros del usuario
     const girosQuery = query(
         collection(db, "giros"),
         where("usuarioId", "==", user.uid),
     );
     const girosSnapshot = await getDocs(girosQuery);
     const batch = writeBatch(db);
-    girosSnapshot.forEach((doc) => batch.delete(doc.ref));
+    girosSnapshot.forEach((d) => batch.delete(d.ref));
 
-    // Eliminar todos los negocios creados por el usuario
     const negociosQuery = query(
         collection(db, "negocios"),
         where("creadoPor", "==", user.uid),
     );
     const negociosSnapshot = await getDocs(negociosQuery);
-    negociosSnapshot.forEach((doc) => batch.delete(doc.ref));
+    negociosSnapshot.forEach((d) => batch.delete(d.ref));
 
-    // Eliminar el documento del usuario en Firestore
     const userDocRef = doc(db, "usuarios", user.uid);
     batch.delete(userDocRef);
 
@@ -97,17 +93,17 @@ export const getTirosRestantes = async () => {
     const user = auth.currentUser;
     if (!user) throw new Error("Usuario no autenticado");
     const userDoc = await getDoc(doc(db, "usuarios", user.uid));
-    return userDoc.data().tirosRestantes || 0;
+    return userDoc.data()?.tirosRestantes || 0;
 };
 
-// Simula la compra de paquetes (luego integrarás Mercado Pago)
 export const comprarPaquete = async (cantidadPaquetes = 1) => {
     const user = auth.currentUser;
     if (!user) throw new Error("Usuario no autenticado");
     const tirosPorPaquete = 5;
     const totalTiros = cantidadPaquetes * tirosPorPaquete;
 
-    // Aquí deberías llamar a tu backend de pagos (Mercado Pago) y solo si es exitoso, sumar los tiros.
+    // TODO: Integrar pago real (MercadoPago/OXXO) antes de sumar los tiros.
+    // Por ahora simula el pago exitoso:
     const userRef = doc(db, "usuarios", user.uid);
     await updateDoc(userRef, {
         tirosRestantes: increment(totalTiros),
@@ -122,6 +118,7 @@ export const comprarPaquete = async (cantidadPaquetes = 1) => {
 export const crearNegocio = async (negocioData) => {
     const user = auth.currentUser;
     if (!user) throw new Error("Usuario no autenticado");
+    const { addDoc } = await import("firebase/firestore");
     const docRef = await addDoc(collection(db, "negocios"), {
         ...negocioData,
         creadoPor: user.uid,
@@ -132,7 +129,7 @@ export const crearNegocio = async (negocioData) => {
 
 export const getNegocios = async () => {
     const querySnapshot = await getDocs(collection(db, "negocios"));
-    return querySnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    return querySnapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
 
 export const getNegocioById = async (negocioId) => {
@@ -150,7 +147,7 @@ export const getMisNegocios = async () => {
         where("creadoPor", "==", user.uid),
     );
     const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    return querySnapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
 
 export const actualizarNegocio = async (negocioId, nuevosDatos) => {
@@ -180,73 +177,27 @@ export const borrarNegocio = async (negocioId) => {
 };
 
 // ============================================
-// Giros y transacciones (CORREGIDA: lecturas antes que escrituras)
+// Giro seguro — el ganador lo decide el BACKEND
 // ============================================
 
-export const realizarGiroConTransaccion = async (
-    negocioId,
-    indicePremio,
-    usuarioId,
-) => {
-    const negocioRef = doc(db, "negocios", negocioId);
-    const girosRef = collection(db, "giros");
-    const usuarioRef = doc(db, "usuarios", usuarioId);
-
-    const result = await runTransaction(db, async (transaction) => {
-        // 1. Lecturas (todas al inicio)
-        const usuarioDoc = await transaction.get(usuarioRef);
-        if (!usuarioDoc.exists()) throw new Error("Usuario no existe");
-        const tiros = usuarioDoc.data().tirosRestantes || 0;
-        if (tiros < 1)
-            throw new Error(
-                "No tienes tiros suficientes. Compra más en tu perfil.",
-            );
-
-        const negocioDoc = await transaction.get(negocioRef);
-        if (!negocioDoc.exists()) throw new Error("El negocio no existe");
-
-        const negocio = negocioDoc.data();
-        const premios = negocio.premios;
-        if (indicePremio < 0 || indicePremio >= premios.length)
-            throw new Error("Premio no válido");
-        const premio = premios[indicePremio];
-
-        if (premio.usosRestantes !== Infinity && premio.usosRestantes <= 0) {
-            throw new Error("Este premio ya no tiene usos disponibles");
-        }
-        if (premio.expiracion) {
-            const fechaExpiracion = premio.expiracion.toDate();
-            if (fechaExpiracion < new Date())
-                throw new Error("Este premio ha expirado");
-        }
-
-        // 2. Escrituras (todas después de las lecturas)
-        transaction.update(usuarioRef, { tirosRestantes: tiros - 1 });
-
-        if (premio.usosRestantes !== Infinity) {
-            premio.usosRestantes -= 1;
-            transaction.update(negocioRef, { premios });
-        }
-
-        const nuevoGiro = {
-            usuarioId,
-            negocioId,
-            premioObtenido: premio.nombre,
-            tipoPremio: premio.tipo,
-            indicePremio,
-            fechaGiro: new Date(),
-            expiracionPremio: premio.expiracion,
-            canjeado: false,
-            codigoCanje: premio.tipo === "real" ? uuidv4() : null,
-        };
-        const giroRef = doc(girosRef);
-        transaction.set(giroRef, nuevoGiro);
-
-        return { premio: premio.nombre, indice: indicePremio };
-    });
-
-    return { success: true, ...result };
+/**
+ * realizarGiroSeguro
+ * Llama a la Cloud Function "girarRuleta" en Firebase Functions.
+ * El servidor verifica autenticación, tiros disponibles, elige el
+ * ganador aleatoriamente y escribe la transacción de forma atómica.
+ * El frontend NO puede manipular el resultado.
+ */
+export const realizarGiroSeguro = async (negocioId) => {
+    const functions = getFunctions(undefined, "us-central1");
+    const girarRuleta = httpsCallable(functions, "girarRuleta");
+    const result = await girarRuleta({ negocioId });
+    // result.data contiene: { indicePremio, nombrePremio, tipoPremio, giroId }
+    return result.data;
 };
+
+// ============================================
+// Historial
+// ============================================
 
 export const getHistorialUsuario = async () => {
     const user = auth.currentUser;
@@ -259,7 +210,6 @@ export const getHistorialUsuario = async () => {
     const giros = [];
     for (const docSnap of querySnapshot.docs) {
         const giro = { id: docSnap.id, ...docSnap.data() };
-        // Obtener nombre del negocio
         const negocioRef = doc(db, "negocios", giro.negocioId);
         const negocioSnap = await getDoc(negocioRef);
         giro.negocioNombre = negocioSnap.exists()
