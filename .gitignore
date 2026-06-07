@@ -1,5 +1,7 @@
 # Dependencias
 node_modules/
+.env
+.env.local
 functions/node_modules/
 
 # Variables de entorno — NUNCA subir a GitHub

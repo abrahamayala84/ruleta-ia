@@ -1,3 +1,4 @@
+/*
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { db, auth, storage } from "../firebase";
@@ -153,7 +154,7 @@ function Agregar() {
             <h2>Registra tu Empresa</h2>
 
             <form onSubmit={handleSubmit}>
-                {/* ===== SECCIÓN DEL LOGO ===== */}
+                {/* ===== SECCIÓN DEL LOGO ===== */ /*}
                 <div className="form-section">
                     <h3>📸 Logo del Negocio</h3>
                     <div className="logo-upload-area">
@@ -200,7 +201,7 @@ function Agregar() {
                     </div>
                 </div>
 
-                {/* ===== DATOS DEL NEGOCIO ===== */}
+                {/* ===== DATOS DEL NEGOCIO ===== */ /*}
                 <div className="form-section">
                     <h3>🏪 Datos del Negocio</h3>
 
@@ -299,7 +300,7 @@ function Agregar() {
                     </div>
                 </div>
 
-                {/* ===== PREMIOS DE LA RULETA ===== */}
+                {/* ===== PREMIOS DE LA RULETA ===== */ /*}
                 <div className="form-section">
                     <h3>🎁 Premios de la Ruleta (8 posiciones)</h3>
                     <p className="section-help">
@@ -429,3 +430,4 @@ function Agregar() {
 // Función auxiliar para updateDoc (agregar al inicio del archivo)
 
 export default Agregar;
+*/

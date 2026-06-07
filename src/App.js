@@ -6,14 +6,17 @@ import NavigationBar from "./components/NavigationBar";
 import Login from "./pages/Login";
 import Crear from "./pages/Crear";
 import Dashboard from "./pages/Dashboard";
-import Agregar from "./pages/Agregar";
+// import Agregar from "./pages/Agregar"; // ❌ REEMPLAZADO por TiendaVirtual
 import Ruleta from "./pages/Ruleta";
 import Perfil from "./pages/Perfil";
-import EditarNegocio from "./pages/EditarNegocio";
+// import EditarNegocio from "./pages/EditarNegocio"; // ❌ REEMPLAZADO por TiendaVirtual
 import Canjear from "./pages/Canjear";
 import CatalogoNegocio from "./pages/CatalogoNegocio";
-import GestionProductos from "./pages/GestionProductos";
+// import GestionProductos from "./pages/GestionProductos"; // ❌ REEMPLAZADO por TiendaVirtual
+import TiendaVirtual from "./pages/TiendaVirtual";
+import EscannerQR from "./pages/EscannerQR";
 
+// Componente para proteger rutas que requieren autenticación
 function ProtectedRoute({ children, user }) {
     if (!user) {
         return <Navigate to="/login" replace />;
@@ -58,9 +61,11 @@ function App() {
         <>
             <NavigationBar user={user} />
             <Routes>
+                {/* Rutas públicas */}
                 <Route path="/login" element={<Login />} />
                 <Route path="/crear" element={<Crear />} />
 
+                {/* Rutas protegidas */}
                 <Route
                     path="/"
                     element={
@@ -69,14 +74,14 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
-                <Route
-                    path="/agregar"
-                    element={
-                        <ProtectedRoute user={user}>
-                            <Agregar />
-                        </ProtectedRoute>
-                    }
-                />
+
+                {/* ❌ RUTA ANTIGUA DE AGREGAR - COMENTADA */}
+                {/* <Route path="/agregar" element={
+                    <ProtectedRoute user={user}>
+                        <Agregar />
+                    </ProtectedRoute>
+                } /> */}
+
                 <Route
                     path="/ruleta/:id"
                     element={
@@ -85,6 +90,7 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
+
                 <Route
                     path="/perfil"
                     element={
@@ -93,14 +99,14 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
-                <Route
-                    path="/editar-negocio/:id"
-                    element={
-                        <ProtectedRoute user={user}>
-                            <EditarNegocio />
-                        </ProtectedRoute>
-                    }
-                />
+
+                {/* ❌ RUTA ANTIGUA DE EDITAR NEGOCIO - COMENTADA */}
+                {/* <Route path="/editar-negocio/:id" element={
+                    <ProtectedRoute user={user}>
+                        <EditarNegocio />
+                    </ProtectedRoute>
+                } /> */}
+
                 <Route
                     path="/canjear"
                     element={
@@ -109,6 +115,7 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
+
                 <Route
                     path="/catalogo-negocio/:id"
                     element={
@@ -117,15 +124,34 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
+
+                {/* ❌ RUTA ANTIGUA DE GESTION PRODUCTOS - COMENTADA */}
+                {/* <Route path="/gestion-productos" element={
+                    <ProtectedRoute user={user}>
+                        <GestionProductos />
+                    </ProtectedRoute>
+                } /> */}
+
+                {/* ✅ NUEVA RUTA UNIFICADA - TIENDA VIRTUAL */}
                 <Route
-                    path="/gestion-productos"
+                    path="/tienda-virtual/:id?"
                     element={
                         <ProtectedRoute user={user}>
-                            <GestionProductos />
+                            <TiendaVirtual />
                         </ProtectedRoute>
                     }
                 />
 
+                <Route
+                    path="/escanear"
+                    element={
+                        <ProtectedRoute user={user}>
+                            <EscannerQR />
+                        </ProtectedRoute>
+                    }
+                />
+
+                {/* Redirigir cualquier ruta no encontrada */}
                 <Route
                     path="*"
                     element={<Navigate to={user ? "/" : "/login"} replace />}

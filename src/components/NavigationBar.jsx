@@ -24,13 +24,9 @@ function NavigationBar({ user }) {
                 {user ? (
                     <>
                         <Link to="/">Inicio</Link>
+                        <Link to="/tienda-virtual">📦 Tienda Virtual</Link>
                         <Link to="/canjear">🎁 Canjear</Link>
-                        <Link
-                            to="/gestion-productos"
-                            className="btn-gestion-nav"
-                        >
-                            📦 Gestión
-                        </Link>
+                        <Link to="/escanear">📷 Escanear QR</Link>
                         <Link to="/perfil">Mi Perfil</Link>
                         <div className="user-info">
                             <span>

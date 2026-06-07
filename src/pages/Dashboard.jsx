@@ -35,32 +35,22 @@ function Dashboard() {
                 const data = doc.data();
                 console.log(`📄 Procesando documento ${doc.id}:`, data);
 
-                // Obtener la URL del logo (soporta diferentes nombres de campo)
                 let imageUrl =
                     data.logoURL || data.imagenURL || data.logo || null;
-
-                // Obtener nombre (soporta diferentes nombres de campo)
                 const nombre = data.name || data.nombre || "Sin nombre";
-
-                // Obtener categoría (soporta diferentes nombres de campo)
                 const categoria =
                     data.category ||
                     data.genero ||
                     data.categoria ||
                     "Sin categoría";
-
-                // Obtener teléfono (soporta diferentes nombres de campo)
                 const telefono =
                     data.phone ||
                     data.telefonos ||
                     data.telefono ||
                     "Sin teléfono";
-
-                // Obtener dirección (soporta diferentes nombres de campo)
                 const direccion =
                     data.address || data.direccion || "Sin dirección";
 
-                // Obtener premios (soporta diferentes nombres de campo y estructuras)
                 let premiosData = [];
                 if (data.prizes && Array.isArray(data.prizes)) {
                     premiosData = data.prizes;
@@ -68,7 +58,6 @@ function Dashboard() {
                     premiosData = data.premios;
                 }
 
-                // Formatear premios para mostrar
                 const premiosFormateados = premiosData.map((premio) => {
                     let nombrePremio = premio.nombre || premio.name || "Premio";
                     if (nombrePremio.length > 20)
@@ -114,7 +103,6 @@ function Dashboard() {
         loadBusinesses();
     }, []);
 
-    // Filtrar negocios por búsqueda y categoría
     const filteredBusinesses = businesses.filter((biz) => {
         const matchSearch =
             searchTerm === "" ||
@@ -128,7 +116,6 @@ function Dashboard() {
         return matchSearch && matchCategory;
     });
 
-    // Obtener categorías únicas para el filtro
     const uniqueCategories = [
         ...new Set(
             businesses
@@ -143,9 +130,6 @@ function Dashboard() {
                 <div className="form-container" style={{ textAlign: "center" }}>
                     <h3>🔄 Cargando negocios...</h3>
                     <p>Conectando con Firebase...</p>
-                    <div style={{ marginTop: "20px" }}>
-                        <div className="spinner"></div>
-                    </div>
                 </div>
             </div>
         );
@@ -207,14 +191,15 @@ function Dashboard() {
                 <p>Participa y gana descuentos, productos gratis y más</p>
             </div>
 
+            {/* ✅ BOTÓN ACTUALIZADO - Tienda Virtual */}
             <button
                 className="add-business-btn"
-                onClick={() => navigate("/agregar")}
+                onClick={() => navigate("/tienda-virtual")}
             >
-                + Agregar negocio
+                + Crear Tienda Virtual
             </button>
 
-            {/* Filtros - solo mostrar si hay negocios */}
+            {/* Filtros */}
             {businesses.length > 0 && (
                 <div className="filters">
                     <input
@@ -256,15 +241,15 @@ function Dashboard() {
                         <>
                             <h3>📭 No hay negocios registrados</h3>
                             <p>
-                                ¡Agrega tu primer negocio y comienza a ofrecer
-                                premios!
+                                ¡Crea tu primera tienda virtual y comienza a
+                                ofrecer premios!
                             </p>
                             <button
                                 className="btn-primary"
-                                onClick={() => navigate("/agregar")}
+                                onClick={() => navigate("/tienda-virtual")}
                                 style={{ marginTop: "20px" }}
                             >
-                                + Agregar negocio
+                                + Crear Tienda Virtual
                             </button>
                         </>
                     ) : (

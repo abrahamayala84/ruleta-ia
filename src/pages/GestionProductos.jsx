@@ -1,3 +1,4 @@
+/*
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth, db, storage } from "../firebase";
@@ -80,7 +81,7 @@ function GestionProductos() {
                 setNegocioSeleccionado({ id: negocioId, ...data });
             }
         } catch (error) {
-            console.error("Error al cargar productos:", error);
+            console.error("Error:", error);
             setMensaje("Error al cargar los productos");
         }
     };
@@ -98,23 +99,19 @@ function GestionProductos() {
 
     const subirImagen = async (negocioId, productoId) => {
         if (!formData.imagen) return null;
-
         const imageRef = ref(storage, `productos/${negocioId}/${productoId}`);
         await uploadBytes(imageRef, formData.imagen);
         return await getDownloadURL(imageRef);
     };
 
     const guardarProducto = async () => {
-        if (!negocioSeleccionado) return;
-
-        if (!formData.nombre.trim()) {
+        if (!negocioSeleccionado || !formData.nombre.trim()) {
             setMensaje("❌ El nombre del producto es obligatorio");
             setTimeout(() => setMensaje(""), 3000);
             return;
         }
 
         setSubiendo(true);
-
         try {
             let productosActualizados = [...productos];
 
@@ -122,35 +119,21 @@ function GestionProductos() {
                 const index = productosActualizados.findIndex(
                     (p) => p.id === editandoProducto.id,
                 );
-                if (index === -1) {
-                    setMensaje("❌ Producto no encontrado");
-                    setSubiendo(false);
-                    return;
-                }
-
-                let imagenURL = editandoProducto.imagenURL || null;
-
+                let imagenURL = editandoProducto.imagenURL;
                 if (formData.imagen) {
                     if (editandoProducto.imagenURL) {
-                        try {
-                            const oldImageRef = ref(
+                        await deleteObject(
+                            ref(
                                 storage,
                                 `productos/${negocioSeleccionado.id}/${editandoProducto.id}`,
-                            );
-                            await deleteObject(oldImageRef);
-                        } catch (err) {
-                            console.log(
-                                "No se pudo eliminar imagen vieja:",
-                                err,
-                            );
-                        }
+                            ),
+                        ).catch(() => {});
                     }
                     imagenURL = await subirImagen(
                         negocioSeleccionado.id,
                         editandoProducto.id,
                     );
                 }
-
                 productosActualizados[index] = {
                     ...productosActualizados[index],
                     nombre: formData.nombre,
@@ -160,20 +143,14 @@ function GestionProductos() {
                     imagenURL: imagenURL,
                     stock: parseInt(formData.stock) || 0,
                     categoria: formData.categoria,
-                    actualizado: new Date().toISOString(),
                 };
             } else {
                 const nuevoId = Date.now().toString();
-                let imagenURL = null;
-
-                if (formData.imagen) {
-                    imagenURL = await subirImagen(
-                        negocioSeleccionado.id,
-                        nuevoId,
-                    );
-                }
-
-                const nuevoProducto = {
+                const imagenURL = await subirImagen(
+                    negocioSeleccionado.id,
+                    nuevoId,
+                );
+                productosActualizados.push({
                     id: nuevoId,
                     nombre: formData.nombre,
                     descripcion: formData.descripcion,
@@ -182,15 +159,12 @@ function GestionProductos() {
                     imagenURL: imagenURL,
                     stock: parseInt(formData.stock) || 0,
                     categoria: formData.categoria,
-                    creado: new Date().toISOString(),
-                };
-
-                productosActualizados.push(nuevoProducto);
+                });
             }
 
-            const negocioRef = doc(db, "negocios", negocioSeleccionado.id);
-            await updateDoc(negocioRef, { productos: productosActualizados });
-
+            await updateDoc(doc(db, "negocios", negocioSeleccionado.id), {
+                productos: productosActualizados,
+            });
             setProductos(productosActualizados);
             setMostrarFormulario(false);
             setEditandoProducto(null);
@@ -203,67 +177,56 @@ function GestionProductos() {
             setTimeout(() => setMensaje(""), 3000);
         } catch (error) {
             console.error("Error:", error);
-            setMensaje("❌ Error al guardar el producto: " + error.message);
+            setMensaje("❌ Error al guardar: " + error.message);
         } finally {
             setSubiendo(false);
         }
     };
 
-    const eliminarProducto = (producto) => {
-        setConfirmarEliminacion(producto);
-    };
+    const eliminarProducto = (producto) => setConfirmarEliminacion(producto);
 
     const confirmarEliminacionProducto = async () => {
         if (!confirmarEliminacion) return;
-
-        const producto = confirmarEliminacion;
-
         try {
-            if (producto.imagenURL) {
-                try {
-                    const imageRef = ref(
+            if (confirmarEliminacion.imagenURL) {
+                await deleteObject(
+                    ref(
                         storage,
-                        `productos/${negocioSeleccionado.id}/${producto.id}`,
-                    );
-                    await deleteObject(imageRef);
-                } catch (err) {
-                    console.log("No se pudo eliminar la imagen:", err);
-                }
+                        `productos/${negocioSeleccionado.id}/${confirmarEliminacion.id}`,
+                    ),
+                ).catch(() => {});
             }
-
             const productosActualizados = productos.filter(
-                (p) => p.id !== producto.id,
+                (p) => p.id !== confirmarEliminacion.id,
             );
-            const negocioRef = doc(db, "negocios", negocioSeleccionado.id);
-            await updateDoc(negocioRef, { productos: productosActualizados });
-
+            await updateDoc(doc(db, "negocios", negocioSeleccionado.id), {
+                productos: productosActualizados,
+            });
             setProductos(productosActualizados);
             setMensaje("✅ Producto eliminado");
             setTimeout(() => setMensaje(""), 3000);
         } catch (error) {
-            console.error("Error:", error);
-            setMensaje("❌ Error al eliminar el producto");
-        } finally {
-            setConfirmarEliminacion(null);
+            setMensaje("❌ Error al eliminar");
         }
+        setConfirmarEliminacion(null);
     };
 
     const editarProducto = (producto) => {
         setEditandoProducto(producto);
         setFormData({
-            nombre: producto.nombre || "",
-            descripcion: producto.descripcion || "",
-            precio: producto.precio || "",
-            descuento: producto.descuento || "",
+            nombre: producto.nombre,
+            descripcion: producto.descripcion,
+            precio: producto.precio,
+            descuento: producto.descuento,
             imagen: null,
-            imagenPreview: producto.imagenURL || null,
-            stock: producto.stock || 0,
-            categoria: producto.categoria || "",
+            imagenPreview: producto.imagenURL,
+            stock: producto.stock,
+            categoria: producto.categoria,
         });
         setMostrarFormulario(true);
     };
 
-    const resetFormulario = () => {
+    const resetFormulario = () =>
         setFormData({
             nombre: "",
             descripcion: "",
@@ -274,7 +237,6 @@ function GestionProductos() {
             stock: 0,
             categoria: "",
         });
-    };
 
     if (loading) {
         return (
@@ -291,9 +253,6 @@ function GestionProductos() {
             <div className="dashboard-container">
                 <div className="form-container" style={{ textAlign: "center" }}>
                     <h3>📭 No tienes negocios registrados</h3>
-                    <p>
-                        Para gestionar productos, primero debes crear un negocio
-                    </p>
                     <button
                         className="btn-primary"
                         onClick={() => navigate("/agregar")}
@@ -352,37 +311,120 @@ function GestionProductos() {
     }
 
     return (
-        <div className="dashboard-container">
-            <div className="app-explanation">
+        <div className="gestion-productos-container">
+            {/* Header con botón volver */ /*}
+            <div className="gestion-header">
                 <button
                     className="btn-volver"
                     onClick={() => setNegocioSeleccionado(null)}
                 >
                     ← Volver a mis negocios
                 </button>
-                <h1>
-                    📦 {negocioSeleccionado.name || negocioSeleccionado.nombre}
-                </h1>
-                <p>Gestiona los productos y descuentos para canje</p>
+                <div className="negocio-info-header">
+                    {negocioSeleccionado.logoURL && (
+                        <img
+                            src={negocioSeleccionado.logoURL}
+                            alt="Logo"
+                            className="negocio-header-logo"
+                        />
+                    )}
+                    <div>
+                        <h1>
+                            {negocioSeleccionado.name ||
+                                negocioSeleccionado.nombre}
+                        </h1>
+                        <p className="negocio-categoria">
+                            {negocioSeleccionado.category ||
+                                negocioSeleccionado.genero}
+                        </p>
+                    </div>
+                </div>
+                <button
+                    className="add-producto-btn"
+                    onClick={() => {
+                        resetFormulario();
+                        setEditandoProducto(null);
+                        setMostrarFormulario(true);
+                    }}
+                >
+                    + Agregar producto
+                </button>
             </div>
 
-            {mensaje && (
-                <div className="mensaje-flotante">
-                    <p>{mensaje}</p>
+            {mensaje && <div className="mensaje-flotante">{mensaje}</div>}
+
+            {/* Grid de productos estilo moderno */ /*}
+            {productos.length === 0 ? (
+                <div className="empty-productos">
+                    <div className="empty-icon">📦</div>
+                    <h3>No hay productos</h3>
+                    <p>
+                        Agrega tu primer producto haciendo clic en el botón
+                        superior
+                    </p>
+                </div>
+            ) : (
+                <div className="productos-gestion-grid">
+                    {productos.map((producto) => (
+                        <div
+                            key={producto.id}
+                            className="producto-gestion-card"
+                        >
+                            <div className="producto-gestion-imagen">
+                                {producto.imagenURL ? (
+                                    <img
+                                        src={producto.imagenURL}
+                                        alt={producto.nombre}
+                                    />
+                                ) : (
+                                    <div className="imagen-placeholder">🍕</div>
+                                )}
+                            </div>
+                            <div className="producto-gestion-info">
+                                <h3>{producto.nombre}</h3>
+                                <p className="producto-descripcion-corta">
+                                    {producto.descripcion}
+                                </p>
+                                <div className="producto-precios">
+                                    <span className="precio">
+                                        💰 {producto.precio}
+                                    </span>
+                                    {producto.descuento > 0 && (
+                                        <span className="descuento-badge">
+                                            🎫 {producto.descuento}% OFF
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="producto-stock-info">
+                                    <span
+                                        className={`stock-badge ${producto.stock === 0 ? "ilimitado" : "limitado"}`}
+                                    >
+                                        {producto.stock === 0
+                                            ? "♾️ Stock ilimitado"
+                                            : `📦 Stock: ${producto.stock}`}
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="producto-gestion-actions">
+                                <button
+                                    className="btn-editar"
+                                    onClick={() => editarProducto(producto)}
+                                >
+                                    ✏️ Editar
+                                </button>
+                                <button
+                                    className="btn-eliminar"
+                                    onClick={() => eliminarProducto(producto)}
+                                >
+                                    🗑️ Eliminar
+                                </button>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             )}
 
-            <button
-                className="add-business-btn"
-                onClick={() => {
-                    resetFormulario();
-                    setEditandoProducto(null);
-                    setMostrarFormulario(true);
-                }}
-            >
-                + Agregar producto / descuento
-            </button>
-
+            {/* Modal de formulario */ /*}
             {mostrarFormulario && (
                 <div className="modal-overlay">
                     <div className="modal-content">
@@ -393,7 +435,7 @@ function GestionProductos() {
                         </h2>
 
                         <div className="form-group">
-                            <label>Nombre del producto *</label>
+                            <label>Nombre del producto</label>
                             <input
                                 type="text"
                                 placeholder="Ej: Pizza Margherita"
@@ -410,7 +452,7 @@ function GestionProductos() {
                         <div className="form-group">
                             <label>Descripción</label>
                             <textarea
-                                placeholder="Descripción del producto o servicio"
+                                placeholder="Descripción del producto"
                                 value={formData.descripcion}
                                 onChange={(e) =>
                                     setFormData({
@@ -424,7 +466,7 @@ function GestionProductos() {
 
                         <div className="form-row">
                             <div className="form-group">
-                                <label>Precio original</label>
+                                <label>Precio</label>
                                 <input
                                     type="text"
                                     placeholder="$0.00"
@@ -458,7 +500,7 @@ function GestionProductos() {
                                 <label>Categoría</label>
                                 <input
                                     type="text"
-                                    placeholder="Comida, Bebida, Servicio..."
+                                    placeholder="Comida, Bebida..."
                                     value={formData.categoria}
                                     onChange={(e) =>
                                         setFormData({
@@ -469,7 +511,7 @@ function GestionProductos() {
                                 />
                             </div>
                             <div className="form-group">
-                                <label>Stock disponible</label>
+                                <label>Stock</label>
                                 <input
                                     type="number"
                                     placeholder="0 = ilimitado"
@@ -493,7 +535,7 @@ function GestionProductos() {
                                 onChange={handleImagenChange}
                             />
                             {formData.imagenPreview && (
-                                <div className="imagen-preview">
+                                <div className="imagen-preview-modal">
                                     <img
                                         src={formData.imagenPreview}
                                         alt="Preview"
@@ -516,11 +558,7 @@ function GestionProductos() {
                             </button>
                             <button
                                 className="btn-secundario"
-                                onClick={() => {
-                                    setMostrarFormulario(false);
-                                    setEditandoProducto(null);
-                                    resetFormulario();
-                                }}
+                                onClick={() => setMostrarFormulario(false)}
                             >
                                 Cancelar
                             </button>
@@ -529,17 +567,14 @@ function GestionProductos() {
                 </div>
             )}
 
-            {/* Modal de confirmación de eliminación */}
+            {/* Modal de confirmación de eliminación */ /*}
             {confirmarEliminacion && (
                 <div className="modal-overlay">
                     <div className="modal-confirm">
                         <h3>⚠️ Confirmar eliminación</h3>
                         <p>
-                            ¿Estás seguro de que deseas eliminar{" "}
+                            ¿Eliminar{" "}
                             <strong>"{confirmarEliminacion.nombre}"</strong>?
-                        </p>
-                        <p style={{ color: "#f15bb5", fontSize: "0.9rem" }}>
-                            Esta acción no se puede deshacer.
                         </p>
                         <div className="modal-actions">
                             <button
@@ -558,65 +593,8 @@ function GestionProductos() {
                     </div>
                 </div>
             )}
-
-            <div className="productos-gestion-grid">
-                {productos.map((producto) => (
-                    <div key={producto.id} className="producto-gestion-card">
-                        {producto.imagenURL && (
-                            <img
-                                src={producto.imagenURL}
-                                alt={producto.nombre}
-                                className="producto-gestion-img"
-                            />
-                        )}
-                        <div className="producto-gestion-info">
-                            <h3>{producto.nombre}</h3>
-                            <p className="producto-desc">
-                                {producto.descripcion}
-                            </p>
-                            {producto.precio && (
-                                <p className="producto-precio">
-                                    💰 Precio: {producto.precio}
-                                </p>
-                            )}
-                            {producto.descuento && producto.descuento > 0 && (
-                                <p className="producto-descuento">
-                                    🎫 Descuento: {producto.descuento}%
-                                </p>
-                            )}
-                            <p className="producto-stock">
-                                📦 Stock:{" "}
-                                {producto.stock === 0
-                                    ? "Ilimitado"
-                                    : producto.stock}
-                            </p>
-                        </div>
-                        <div className="producto-gestion-actions">
-                            <button
-                                className="btn-editar"
-                                onClick={() => editarProducto(producto)}
-                            >
-                                ✏️ Editar
-                            </button>
-                            <button
-                                className="btn-eliminar"
-                                onClick={() => eliminarProducto(producto)}
-                            >
-                                🗑️ Eliminar
-                            </button>
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {productos.length === 0 && (
-                <div className="form-container" style={{ textAlign: "center" }}>
-                    <h3>📭 No hay productos</h3>
-                    <p>Agrega tu primer producto o descuento</p>
-                </div>
-            )}
         </div>
     );
 }
 
-export default GestionProductos;
+export default GestionProductos;*/
