@@ -5,7 +5,7 @@ import { updateProfile } from "firebase/auth";
 import {
     doc,
     getDoc,
-    updateDoc,
+    setDoc,
     collection,
     getDocs,
     query,
@@ -148,13 +148,17 @@ function Perfil() {
                 setFechaRegistro(
                     data.fechaRegistro || new Date().toLocaleDateString(),
                 );
-                setTiros(data.tiros || 3);
+                setTiros(data.tiros ?? 3);
             } else {
-                await updateDoc(doc(db, "users", currentUser.uid), {
-                    fechaRegistro: new Date().toLocaleDateString(),
-                    tiros: 3,
-                    historialCompras: [],
-                }).catch(() => {});
+                await setDoc(
+                    doc(db, "users", currentUser.uid),
+                    {
+                        fechaRegistro: new Date().toLocaleDateString(),
+                        tiros: 3,
+                        historialCompras: [],
+                    },
+                    { merge: true },
+                ).catch(() => {});
             }
 
             await cargarPremios(currentUser.uid);

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { auth, db } from "../firebase";
-import { doc, updateDoc, arrayUnion } from "firebase/firestore";
+import { doc, setDoc, increment, arrayUnion } from "firebase/firestore";
 
 function PagoTiros({ cantidad, precio, ahorro, onSuccess, onClose }) {
     const [loading, setLoading] = useState(false);
@@ -23,6 +23,7 @@ function PagoTiros({ cantidad, precio, ahorro, onSuccess, onClose }) {
             const user = auth.currentUser;
             if (!user) {
                 setError("Debes iniciar sesión");
+                setLoading(false);
                 return;
             }
 
@@ -31,22 +32,23 @@ function PagoTiros({ cantidad, precio, ahorro, onSuccess, onClose }) {
 
             // Agregar tiros directamente en Firestore
             const userRef = doc(db, "users", user.uid);
-            const userDoc = await userRef.get();
-            const tirosActuales = userDoc.exists
-                ? userDoc.data().tiros || 0
-                : 0;
-            const nuevosTiros = tirosActuales + cantidad;
 
-            await updateDoc(userRef, {
-                tiros: nuevosTiros,
-                historialCompras: arrayUnion({
-                    cantidad: cantidad,
-                    precio: precio,
-                    metodoPago: "Modo Prueba",
-                    fecha: new Date(),
-                    status: "completed",
-                }),
-            });
+            // setDoc + merge: funciona aunque el documento aún no exista
+            // increment: suma atómica, sin leer antes
+            await setDoc(
+                userRef,
+                {
+                    tiros: increment(cantidad),
+                    historialCompras: arrayUnion({
+                        cantidad: cantidad,
+                        precio: precio,
+                        metodoPago: "Modo Prueba",
+                        fecha: new Date(),
+                        status: "completed",
+                    }),
+                },
+                { merge: true },
+            );
 
             setLoading(false);
             if (onSuccess) onSuccess();
@@ -159,24 +161,28 @@ function PagoTiros({ cantidad, precio, ahorro, onSuccess, onClose }) {
         setLoading(true);
         try {
             const user = auth.currentUser;
+            if (!user) {
+                setError("Debes iniciar sesión");
+                setLoading(false);
+                return;
+            }
             const userRef = doc(db, "users", user.uid);
-            const userDoc = await userRef.get();
-            const tirosActuales = userDoc.exists
-                ? userDoc.data().tiros || 0
-                : 0;
-            const nuevosTiros = tirosActuales + cantidad;
 
-            await updateDoc(userRef, {
-                tiros: nuevosTiros,
-                historialCompras: arrayUnion({
-                    cantidad: cantidad,
-                    precio: precio,
-                    metodoPago: "OXXO",
-                    fecha: new Date(),
-                    status: "completed",
-                    codigoReferencia: codigoOXXO?.codigo,
-                }),
-            });
+            await setDoc(
+                userRef,
+                {
+                    tiros: increment(cantidad),
+                    historialCompras: arrayUnion({
+                        cantidad: cantidad,
+                        precio: precio,
+                        metodoPago: "OXXO",
+                        fecha: new Date(),
+                        status: "completed",
+                        codigoReferencia: codigoOXXO?.codigo || null,
+                    }),
+                },
+                { merge: true },
+            );
 
             setCodigoOXXO(null);
             setLoading(false);

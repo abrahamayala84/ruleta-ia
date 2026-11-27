@@ -1,60 +1,182 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "../firebase"; // Ajusta la ruta según tu estructura
+import {
+    signInWithEmailAndPassword,
+    signInWithPopup,
+    GoogleAuthProvider,
+    sendPasswordResetEmail,
+} from "firebase/auth";
+import { auth, db } from "../firebase";
+import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { GoogleLoginButton } from "../components/GoogleLoginButton";
 
 function Login() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [mensajeRecuperacion, setMensajeRecuperacion] = useState("");
     const navigate = useNavigate();
 
-    const handleSubmit = async (e) => {
+    // Función para crear/actualizar usuario en Firestore
+    const actualizarUsuarioEnFirestore = async (user) => {
+        const userRef = doc(db, "usuarios", user.uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+            await updateDoc(userRef, {
+                email: user.email,
+                name:
+                    user.displayName || user.email?.split("@")[0] || "Usuario",
+            });
+        } else {
+            await setDoc(userRef, {
+                email: user.email,
+                name:
+                    user.displayName || user.email?.split("@")[0] || "Usuario",
+                uid: user.uid,
+                tirosRestantes: 3,
+                fechaRegistro: new Date(),
+                historialCompras: [],
+            });
+        }
+    };
+
+    // Login con email/contraseña
+    const handleEmailLogin = async (e) => {
         e.preventDefault();
         setError("");
+        setLoading(true);
         try {
-            await signInWithEmailAndPassword(auth, email, password);
-            navigate("/"); // Redirige al dashboard después de login
+            const userCredential = await signInWithEmailAndPassword(
+                auth,
+                email,
+                password,
+            );
+            await actualizarUsuarioEnFirestore(userCredential.user);
+            navigate("/");
         } catch (err) {
-            setError("Correo o contraseña incorrectos");
+            if (err.code === "auth/user-not-found") {
+                setError("No existe una cuenta con este correo");
+            } else if (err.code === "auth/wrong-password") {
+                setError("Contraseña incorrecta");
+            } else {
+                setError("Error al iniciar sesión. Intenta de nuevo.");
+            }
             console.error(err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Recuperar contraseña
+    const handleResetPassword = async () => {
+        if (!email) {
+            setError(
+                "Ingresa tu correo electrónico para recuperar la contraseña",
+            );
+            return;
+        }
+        setLoading(true);
+        try {
+            await sendPasswordResetEmail(auth, email);
+            setMensajeRecuperacion(
+                "📧 Se envió un enlace de recuperación a tu correo",
+            );
+            setTimeout(() => setMensajeRecuperacion(""), 5000);
+        } catch (err) {
+            setError("Error al enviar el correo de recuperación");
+            console.error(err);
+        } finally {
+            setLoading(false);
         }
     };
 
     return (
-        <div className="form-container">
-            <h2>Indicar Sesión</h2>
-            {error && (
-                <p style={{ color: "#f15bb5", textAlign: "center" }}>{error}</p>
-            )}
-            <form onSubmit={handleSubmit}>
-                <div className="form-group">
-                    <label>Correo electrónico</label>
-                    <input
-                        type="email"
-                        placeholder="email@ejemplo.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
-                    />
+        <div className="login-page">
+            <div className="login-container">
+                {/* Encabezado */}
+                <div className="login-header">
+                    <h1>🎰 PREMIA</h1>
+                    <h2>
+                        Gana premios reales, descubre negocios, aprovecha
+                        promociones.
+                    </h2>
+                    <p>
+                        Conectamos clientes con negocios locales mediante
+                        experiencias interactivas, recompensas y promociones
+                        exclusivas.
+                    </p>
                 </div>
-                <div className="form-group">
-                    <label>Contraseña</label>
-                    <input
-                        type="password"
-                        placeholder="Contraseña"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        required
-                    />
+
+                {/* Tarjeta de Login */}
+                <div className="login-card">
+                    <h3>Iniciar sesión</h3>
+
+                    {error && <div className="login-error">{error}</div>}
+                    {mensajeRecuperacion && (
+                        <div className="login-success">
+                            {mensajeRecuperacion}
+                        </div>
+                    )}
+
+                    <form onSubmit={handleEmailLogin}>
+                        <div className="form-group">
+                            <label>Correo electrónico</label>
+                            <input
+                                type="email"
+                                placeholder="ejemplo@correo.com"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                required
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Contraseña</label>
+                            <input
+                                type="password"
+                                placeholder="••••••••"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                required
+                            />
+                        </div>
+
+                        <div className="login-options">
+                            <button
+                                type="button"
+                                className="btn-forgot"
+                                onClick={handleResetPassword}
+                            >
+                                ¿Olvidaste tu contraseña?
+                            </button>
+                        </div>
+
+                        <button
+                            type="submit"
+                            className="btn-primary btn-login"
+                            disabled={loading}
+                        >
+                            {loading ? "⏳ Cargando..." : "Iniciar sesión"}
+                        </button>
+                    </form>
+
+                    <div className="divider">
+                        <span>o</span>
+                    </div>
+
+                    {/* Botón de Google */}
+                    <GoogleLoginButton />
+
+                    <p className="register-link">
+                        ¿No tienes cuenta?{" "}
+                        <Link to="/crear">Crea una ahora</Link>
+                    </p>
+
+                    <p className="security-note">
+                        🔒 Tus datos están protegidos y seguros
+                    </p>
                 </div>
-                <button type="submit" className="btn-primary">
-                    Iniciar Sesión
-                </button>
-                <p style={{ marginTop: "15px", textAlign: "center" }}>
-                    ¿No tienes cuenta? <Link to="/crear">Regístrate aquí</Link>
-                </p>
-            </form>
+            </div>
         </div>
     );
 }

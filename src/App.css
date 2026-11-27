@@ -3532,3 +3532,588 @@ body {
     text-align: center;
     margin-top: 15px;
 }
+
+/* ============================================
+   NAVBAR PREMIA
+   ============================================ */
+
+.navbar {
+    position: sticky;
+    top: 0;
+    z-index: 9999;
+    background: #1a1a1a;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.navbar-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* LOGO */
+
+.logo a {
+    text-decoration: none;
+    color: #ff6b00;
+    font-size: 1.5rem;
+    font-weight: 800;
+}
+
+/* BOTON HAMBURGUESA */
+
+.menu-hamburguesa {
+    display: none;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 10px;
+    z-index: 10000;
+}
+
+.hamburguesa-linea {
+    display: block;
+    width: 28px;
+    height: 3px;
+    margin: 5px 0;
+    background: white;
+    border-radius: 4px;
+    transition: all 0.3s ease;
+}
+
+/* ANIMACION X */
+
+.menu-hamburguesa.abierto .hamburguesa-linea:nth-child(1) {
+    transform: rotate(45deg) translate(6px, 6px);
+}
+
+.menu-hamburguesa.abierto .hamburguesa-linea:nth-child(2) {
+    opacity: 0;
+}
+
+.menu-hamburguesa.abierto .hamburguesa-linea:nth-child(3) {
+    transform: rotate(-45deg) translate(6px, -6px);
+}
+
+/* LINKS DESKTOP */
+
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.nav-links a {
+    color: white;
+    text-decoration: none;
+    padding: 10px 14px;
+    border-radius: 12px;
+    transition: 0.2s;
+}
+
+.nav-links a:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+/* USUARIO */
+
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 10px;
+}
+
+.logout-btn {
+    border: none;
+    background: #ff6b00;
+    color: white;
+    border-radius: 10px;
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.logout-btn:hover {
+    background: #ff7d1f;
+}
+
+/* ============================================
+   MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+    .menu-hamburguesa {
+        display: block;
+    }
+
+    .nav-links {
+        display: none;
+    }
+
+    .nav-links.abierto {
+        display: flex;
+        flex-direction: column;
+
+        position: absolute;
+        top: 70px;
+        left: 0;
+
+        width: 100%;
+        background: #1a1a1a;
+
+        padding: 20px;
+        gap: 10px;
+
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .nav-links.abierto a {
+        width: 100%;
+        text-align: center;
+        background: rgba(255, 255, 255, 0.05);
+        padding: 14px;
+        border-radius: 12px;
+    }
+
+    .user-info {
+        width: 100%;
+        flex-direction: column;
+        margin-top: 10px;
+    }
+
+    .logout-btn {
+        width: 100%;
+    }
+}
+
+/* ============================================
+   NAVBAR
+   ============================================ */
+
+.navbar {
+    background: #111;
+    position: sticky;
+    top: 0;
+    z-index: 9999;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.navbar-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 15px 20px;
+    position: relative;
+}
+
+.logo a {
+    text-decoration: none;
+    color: #d85cff;
+    font-size: 2rem;
+    font-weight: 700;
+}
+
+/* ============================================
+   OVERLAY (fondo oscuro detrás del menú)
+   ============================================ */
+
+.menu-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 9998; /* Justo debajo del menú pero encima del contenido */
+    animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* ============================================
+   BOTÓN HAMBURGUESA
+   ============================================ */
+
+.menu-hamburguesa {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    z-index: 10001;
+}
+
+.hamburguesa-linea {
+    width: 30px;
+    height: 3px;
+    border-radius: 10px;
+    background: white;
+    transition: all 0.3s ease;
+}
+
+.menu-hamburguesa.abierto .hamburguesa-linea:nth-child(1) {
+    transform: rotate(45deg) translate(6px, 6px);
+}
+
+.menu-hamburguesa.abierto .hamburguesa-linea:nth-child(2) {
+    opacity: 0;
+}
+
+.menu-hamburguesa.abierto .hamburguesa-linea:nth-child(3) {
+    transform: rotate(-45deg) translate(6px, -6px);
+}
+
+/* ============================================
+   MENÚ DESKTOP
+   ============================================ */
+
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.nav-links a {
+    color: white;
+    text-decoration: none;
+    transition: 0.2s;
+}
+
+.nav-links a:hover {
+    color: #d85cff;
+}
+
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.logout-btn {
+    border: none;
+    background: #d85cff;
+    color: white;
+    padding: 8px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+}
+
+.logout-btn:hover {
+    opacity: 0.9;
+}
+
+/* ============================================
+   MÓVIL Y TABLETA
+   ============================================ */
+
+@media (max-width: 768px) {
+    .menu-hamburguesa {
+        display: flex;
+    }
+
+    .nav-links {
+        position: fixed;
+        top: 0;
+        left: -100%; /* Oculto */
+        width: 320px;
+        max-width: 85vw;
+        height: 100vh;
+        background: #141414;
+        padding: 90px 20px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        transition: left 0.3s ease;
+        z-index: 10000;
+        overflow-y: auto;
+        box-shadow: 4px 0 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .nav-links.abierto {
+        left: 0; /* Visible */
+    }
+
+    .nav-links a {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        min-height: 60px;
+        padding: 15px;
+        border-radius: 15px;
+        background: rgba(255, 255, 255, 0.05);
+        color: white;
+        font-size: 1rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .nav-links a:hover {
+        background: rgba(255, 255, 255, 0.1);
+    }
+
+    .user-info {
+        margin-top: auto;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        padding: 15px;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 18px;
+    }
+
+    .logout-btn {
+        width: 100%;
+        margin-top: 10px;
+    }
+}
+
+/* ============================================
+   AJUSTES PARA TABLETAS MEDIANAS
+   ============================================ */
+
+@media (max-width: 1024px) and (min-width: 769px) {
+    .nav-links {
+        gap: 10px;
+    }
+    .nav-links a {
+        font-size: 0.85rem;
+        padding: 4px 10px;
+    }
+    .user-info {
+        font-size: 0.8rem;
+        padding: 2px 10px 2px 14px;
+    }
+}
+
+/* ============================================
+   LOGIN PAGE - Estilo similar a la imagen
+   ============================================ */
+
+.login-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: linear-gradient(135deg, #1a1a2e, #16213e);
+}
+
+.login-container {
+    max-width: 480px;
+    width: 100%;
+}
+
+.login-header {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.login-header h1 {
+    font-size: 2.5rem;
+    background: linear-gradient(135deg, #f15bb5, #9b5de5);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 10px;
+}
+
+.login-header h2 {
+    font-size: 1.2rem;
+    color: #fff;
+    margin-bottom: 10px;
+}
+
+.login-header p {
+    color: #aaa;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.login-card {
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(12px);
+    border-radius: 24px;
+    padding: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.login-card h3 {
+    color: #fff;
+    font-size: 1.5rem;
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+.login-error {
+    background: rgba(241, 91, 181, 0.2);
+    border: 1px solid #f15bb5;
+    color: #f15bb5;
+    padding: 10px;
+    border-radius: 12px;
+    text-align: center;
+    margin-bottom: 15px;
+    font-size: 0.9rem;
+}
+
+.login-success {
+    background: rgba(74, 222, 128, 0.2);
+    border: 1px solid #4ade80;
+    color: #4ade80;
+    padding: 10px;
+    border-radius: 12px;
+    text-align: center;
+    margin-bottom: 15px;
+    font-size: 0.9rem;
+}
+
+.login-card .form-group {
+    margin-bottom: 18px;
+}
+
+.login-card .form-group label {
+    display: block;
+    margin-bottom: 6px;
+    color: #ccc;
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.login-card .form-group input {
+    width: 100%;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 40px;
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+    font-size: 1rem;
+    transition: all 0.2s;
+}
+
+.login-card .form-group input:focus {
+    outline: none;
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 0 0 2px #9b5de5;
+}
+
+.login-card .form-group input::placeholder {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.login-options {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 20px;
+}
+
+.btn-forgot {
+    background: none;
+    border: none;
+    color: #9b5de5;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: color 0.2s;
+}
+
+.btn-forgot:hover {
+    color: #f15bb5;
+}
+
+.btn-login {
+    width: 100%;
+    padding: 12px;
+    border-radius: 40px;
+    background: linear-gradient(135deg, #9b5de5, #f15bb5);
+    border: none;
+    color: white;
+    font-weight: bold;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+
+.btn-login:hover:not(:disabled) {
+    transform: scale(1.02);
+}
+
+.btn-login:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.divider {
+    display: flex;
+    align-items: center;
+    margin: 20px 0;
+    color: #666;
+}
+
+.divider::before,
+.divider::after {
+    content: "";
+    flex: 1;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.divider span {
+    padding: 0 15px;
+    font-size: 0.85rem;
+}
+
+/* Botón Google */
+.btn-google {
+    width: 100%;
+    background: white;
+    color: #333;
+    border: 1px solid #ddd;
+    border-radius: 40px;
+    padding: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-weight: 500;
+    font-size: 0.95rem;
+    transition: all 0.2s;
+}
+
+.btn-google:hover {
+    background: #f5f5f5;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.register-link {
+    text-align: center;
+    margin-top: 18px;
+    color: #aaa;
+    font-size: 0.9rem;
+}
+
+.register-link a {
+    color: #f15bb5;
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.register-link a:hover {
+    text-decoration: underline;
+}
+
+.security-note {
+    text-align: center;
+    margin-top: 15px;
+    color: #666;
+    font-size: 0.8rem;
+}

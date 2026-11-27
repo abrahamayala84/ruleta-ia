@@ -1,141 +1,128 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { db } from "../firebase";
+import { db, auth } from "../firebase";
 import { collection, getDocs } from "firebase/firestore";
 
 function Dashboard() {
     const navigate = useNavigate();
+    const [businesses, setBusinesses] = useState([]);
     const [searchTerm, setSearchTerm] = useState("");
     const [category, setCategory] = useState("");
-    const [businesses, setBusinesses] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [premiosPendientes, setPremiosPendientes] = useState([]);
+    const [miNegocio, setMiNegocio] = useState(null);
 
-    const loadBusinesses = async () => {
+    useEffect(() => {
+        cargarTodo();
+    }, []);
+
+    const cargarTodo = async () => {
         try {
             setLoading(true);
-            setError(null);
+            const user = auth.currentUser;
+            const snap = await getDocs(collection(db, "negocios"));
+            const lista = [];
+            const pendientes = [];
+            let negocioPropio = null;
 
-            console.log("🔍 Cargando negocios desde Firebase...");
+            for (const d of snap.docs) {
+                const data = d.data();
 
-            const negociosRef = collection(db, "negocios");
-            const querySnapshot = await getDocs(negociosRef);
-
-            console.log(`📊 Documentos encontrados: ${querySnapshot.size}`);
-
-            if (querySnapshot.empty) {
-                console.log("⚠️ No hay documentos en la colección 'negocios'");
-                setBusinesses([]);
-                return;
-            }
-
-            const negociosList = [];
-
-            for (const doc of querySnapshot.docs) {
-                const data = doc.data();
-                console.log(`📄 Procesando documento ${doc.id}:`, data);
-
-                let imageUrl =
-                    data.logoURL || data.imagenURL || data.logo || null;
-                const nombre = data.name || data.nombre || "Sin nombre";
-                const categoria =
-                    data.category ||
-                    data.genero ||
-                    data.categoria ||
-                    "Sin categoría";
-                const telefono =
-                    data.phone ||
-                    data.telefonos ||
-                    data.telefono ||
-                    "Sin teléfono";
-                const direccion =
-                    data.address || data.direccion || "Sin dirección";
-
-                let premiosData = [];
-                if (data.prizes && Array.isArray(data.prizes)) {
-                    premiosData = data.prizes;
-                } else if (data.premios && Array.isArray(data.premios)) {
-                    premiosData = data.premios;
+                if (
+                    user &&
+                    (data.userId === user.uid ||
+                        data.creadoPor === user.uid ||
+                        data.userEmail === user.email)
+                ) {
+                    negocioPropio = { id: d.id, ...data };
                 }
 
-                const premiosFormateados = premiosData.map((premio) => {
-                    let nombrePremio = premio.nombre || premio.name || "Premio";
-                    if (nombrePremio.length > 20)
-                        nombrePremio = nombrePremio.substring(0, 18) + "...";
+                if (user) {
+                    (data.historial || [])
+                        .filter((h) => h.usuarioId === user.uid && !h.canjeado)
+                        .forEach((h) =>
+                            pendientes.push({
+                                ...h,
+                                negocioId: d.id,
+                                negocioNombre: data.name || data.nombre,
+                            }),
+                        );
+                }
 
-                    return {
-                        nombre: nombrePremio,
-                        isFollow:
-                            premio.isFollow === true || premio.tipo === "sigue",
-                        disponibles:
-                            premio.disponibles || premio.available || 0,
-                    };
+                // OBTENER PREMIOS REALES (mejorado)
+                const premiosRaw = data.prizes || data.premios || [];
+                const tienePremiosReales = premiosRaw.some((p) => {
+                    const esSigue =
+                        p.isFollow === true ||
+                        p.tipo === "sigue" ||
+                        p.nombre === "Sigue participando" ||
+                        p.name === "Sigue participando";
+                    const esGenerico =
+                        p.nombre === "Premio" ||
+                        p.name === "Premio" ||
+                        !p.nombre ||
+                        p.nombre.trim() === "";
+                    return (
+                        !esSigue &&
+                        !esGenerico &&
+                        (p.nombre?.length > 2 || p.name?.length > 2)
+                    );
                 });
 
-                negociosList.push({
-                    id: doc.id,
-                    name: nombre,
-                    category: categoria,
-                    phone: telefono,
-                    address: direccion,
-                    imageUrl: imageUrl,
-                    userId: data.userId || data.creadoPor || "",
-                    userEmail: data.userEmail || "",
-                    createdAt:
-                        data.createdAt || data.fechaCreacion || new Date(),
-                    prizes: premiosFormateados,
-                    premiosOriginales: premiosData,
-                    historial: data.historial || [],
+                const premiosMostrar = premiosRaw.slice(0, 4).map((p) => ({
+                    nombre: (p.nombre || p.name || "Premio").substring(0, 18),
+                    isFollow:
+                        p.isFollow === true ||
+                        p.tipo === "sigue" ||
+                        p.nombre === "Sigue participando",
+                }));
+
+                lista.push({
+                    id: d.id,
+                    name: data.name || data.nombre || "Sin nombre",
+                    category: data.category || data.genero || "General",
+                    phone: data.phone || data.telefonos || "",
+                    address: data.address || data.direccion || "",
+                    imageUrl: data.logoURL || data.imagenURL || null,
+                    prizes: premiosMostrar,
+                    tienePremiosReales: tienePremiosReales,
                 });
             }
 
-            console.log(`✅ Negocios cargados: ${negociosList.length}`);
-            setBusinesses(negociosList);
-        } catch (err) {
-            console.error("❌ Error al cargar negocios:", err);
-            setError(`Error al cargar datos: ${err.message}`);
+            setBusinesses(lista);
+            setPremiosPendientes(pendientes);
+            setMiNegocio(negocioPropio);
+        } catch (e) {
+            setError(e.message);
         } finally {
             setLoading(false);
         }
     };
 
-    useEffect(() => {
-        loadBusinesses();
-    }, []);
-
-    const filteredBusinesses = businesses.filter((biz) => {
-        const matchSearch =
+    const filtrados = businesses.filter((biz) => {
+        const mSearch =
             searchTerm === "" ||
-            (biz.name &&
-                biz.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-            (biz.category &&
-                biz.category.toLowerCase().includes(searchTerm.toLowerCase()));
-
-        const matchCategory = category === "" || biz.category === category;
-
-        return matchSearch && matchCategory;
+            biz.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            biz.category.toLowerCase().includes(searchTerm.toLowerCase());
+        const mCat = category === "" || biz.category === category;
+        return mSearch && mCat;
     });
 
-    const uniqueCategories = [
-        ...new Set(
-            businesses
-                .map((biz) => biz.category)
-                .filter((cat) => cat && cat !== "Sin categoría"),
-        ),
+    const categorias = [
+        ...new Set(businesses.map((b) => b.category).filter(Boolean)),
     ];
 
-    if (loading) {
+    if (loading)
         return (
             <div className="dashboard-container">
                 <div className="form-container" style={{ textAlign: "center" }}>
-                    <h3>🔄 Cargando negocios...</h3>
-                    <p>Conectando con Firebase...</p>
+                    <h3>🔄 Cargando...</h3>
                 </div>
             </div>
         );
-    }
 
-    if (error) {
+    if (error)
         return (
             <div className="dashboard-container">
                 <div className="form-container" style={{ textAlign: "center" }}>
@@ -143,7 +130,7 @@ function Dashboard() {
                     <p>{error}</p>
                     <button
                         className="btn-primary"
-                        onClick={loadBusinesses}
+                        onClick={cargarTodo}
                         style={{ marginTop: "20px" }}
                     >
                         🔄 Reintentar
@@ -151,129 +138,245 @@ function Dashboard() {
                 </div>
             </div>
         );
-    }
 
     return (
         <div className="dashboard-container">
-            {/* SECCIÓN EXPLICATIVA DE LA APP */}
-            <div className="app-explanation">
-                <h1>🎰 Ruleta App</h1>
-                <p className="subtitle">
-                    Gira, gana y descubre premios increíbles
-                </p>
-                <p className="description">
-                    Ruleta App es una plataforma interactiva que conecta
-                    negocios locales con clientes a través de una experiencia
-                    divertida y gratificante. Cada negocio tiene su propia
-                    ruleta virtual con premios exclusivos: descuentos, productos
-                    gratis y sorpresas.
-                </p>
-                <div className="app-features">
-                    <span className="feature">🎡 Gira la ruleta</span>
-                    <span className="feature">🎁 Gana premios reales</span>
-                    <span className="feature">🏪 Descubre negocios</span>
-                    <span className="feature">💾 Canjea tus premios</span>
+            {/* ── BANNER INTELIGENTE DE PREMIOS ── */}
+            {premiosPendientes.length > 0 && (
+                <div
+                    onClick={() => navigate("/tienda?canjeables=1")}
+                    style={{
+                        background:
+                            "linear-gradient(135deg, rgba(127,119,221,0.2), rgba(241,91,181,0.2))",
+                        border: "1px solid rgba(127,119,221,0.5)",
+                        borderRadius: "16px",
+                        padding: "14px 18px",
+                        marginBottom: "20px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "12px",
+                        cursor: "pointer",
+                        transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) =>
+                        (e.currentTarget.style.background =
+                            "linear-gradient(135deg, rgba(127,119,221,0.3), rgba(241,91,181,0.3))")
+                    }
+                    onMouseLeave={(e) =>
+                        (e.currentTarget.style.background =
+                            "linear-gradient(135deg, rgba(127,119,221,0.2), rgba(241,91,181,0.2))")
+                    }
+                >
+                    <span style={{ fontSize: "1.8rem" }}>🎁</span>
+                    <div style={{ flex: 1 }}>
+                        <div
+                            style={{
+                                fontWeight: "600",
+                                color: "#fff",
+                                marginBottom: "2px",
+                            }}
+                        >
+                            ¡Tienes {premiosPendientes.length} premio(s) por
+                            canjear!
+                        </div>
+                        <div
+                            style={{
+                                fontSize: "12px",
+                                color: "rgba(255,255,255,0.6)",
+                            }}
+                        >
+                            {premiosPendientes
+                                .map((p) => p.negocioNombre)
+                                .filter((v, i, a) => a.indexOf(v) === i)
+                                .join(", ")}
+                        </div>
+                    </div>
+                    <div
+                        style={{
+                            color: "#7F77DD",
+                            fontWeight: "500",
+                            fontSize: "13px",
+                            whiteSpace: "nowrap",
+                        }}
+                    >
+                        Canjear ahora →
+                    </div>
                 </div>
+            )}
+
+            {/* ── HEADER ── */}
+            <div className="dashboard-header" style={{ marginBottom: "16px" }}>
+                <h1>🎰 Negocios</h1>
+                <p>Gira la ruleta, gana premios y canjéalos en la tienda</p>
             </div>
 
-            {/* EXPLICACIÓN DEL DASHBOARD */}
-            <div className="dashboard-explanation">
-                <h2>📋 Panel de Negocios</h2>
-                <p>
-                    {businesses.length === 0
-                        ? "No hay negocios registrados todavía. ¡Sé el primero en agregar uno!"
-                        : `Actualmente hay ${businesses.length} negocio(s) disponible(s) para jugar.`}
+            {/* ── EXPLICACIÓN DE LA PÁGINA ── */}
+            <div
+                style={{
+                    background: "rgba(255,255,255,0.04)",
+                    borderRadius: "16px",
+                    padding: "18px 20px",
+                    marginBottom: "20px",
+                    border: "1px solid rgba(255,255,255,0.06)",
+                }}
+            >
+                <p
+                    style={{
+                        fontSize: "14px",
+                        lineHeight: "1.6",
+                        color: "#ccc",
+                    }}
+                >
+                    <strong style={{ color: "#fff" }}>
+                        ¿Qué puedes hacer aquí?
+                    </strong>
+                    <br />
+                    🎡 <strong>Explora negocios</strong> – Descubre todos los
+                    negocios registrados y sus premios.
+                    <br />
+                    🎲 <strong>Gira la ruleta</strong> – Participa y gana
+                    premios exclusivos de cada negocio.
+                    <br />
+                    🛒 <strong>Canjea tus premios</strong> – Llévate descuentos,
+                    productos gratis y más en la tienda.
+                    <br />
+                    🏪 <strong>Crea tu tienda virtual</strong> – Si eres dueño
+                    de un negocio, regístrate y ofrece tus propios premios.
                 </p>
             </div>
 
-            <div className="dashboard-header">
-                <h1>Descubre premios reales</h1>
-                <p>Participa y gana descuentos, productos gratis y más</p>
+            {/* ── BOTÓN MI NEGOCIO / CREAR TIENDA VIRTUAL ── */}
+            <div
+                style={{
+                    display: "flex",
+                    gap: "10px",
+                    marginBottom: "16px",
+                    flexWrap: "wrap",
+                }}
+            >
+                {miNegocio ? (
+                    <button
+                        onClick={() =>
+                            navigate(`/tienda-virtual/${miNegocio.id}`)
+                        }
+                        style={{
+                            background:
+                                "linear-gradient(135deg,#7F77DD,#f15bb5)",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "25px",
+                            padding: "9px 18px",
+                            fontSize: "13px",
+                            fontWeight: "500",
+                            cursor: "pointer",
+                        }}
+                    >
+                        🏪 Administrar mi tienda virtual
+                    </button>
+                ) : (
+                    <button
+                        onClick={() => navigate("/tienda-virtual")}
+                        style={{
+                            background:
+                                "linear-gradient(135deg,#7F77DD,#f15bb5)",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "25px",
+                            padding: "9px 18px",
+                            fontSize: "13px",
+                            fontWeight: "500",
+                            cursor: "pointer",
+                        }}
+                    >
+                        + Crear mi tienda virtual
+                    </button>
+                )}
             </div>
 
-            {/* ✅ BOTÓN ACTUALIZADO - Tienda Virtual */}
-            <button
-                className="add-business-btn"
-                onClick={() => navigate("/tienda-virtual")}
-            >
-                + Crear Tienda Virtual
-            </button>
-
-            {/* Filtros */}
+            {/* ── FILTROS ── */}
             {businesses.length > 0 && (
-                <div className="filters">
+                <div className="filters" style={{ marginBottom: "16px" }}>
                     <input
                         type="text"
-                        placeholder="🔍 Buscar por nombre o categoría"
+                        placeholder="🔍 Buscar negocio..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
-
-                    {uniqueCategories.length > 0 && (
+                    {categorias.length > 0 && (
                         <select
                             value={category}
                             onChange={(e) => setCategory(e.target.value)}
                         >
                             <option value="">📁 Todas las categorías</option>
-                            {uniqueCategories.map((cat, idx) => (
-                                <option key={idx} value={cat}>
-                                    {cat}
+                            {categorias.map((c, i) => (
+                                <option key={i} value={c}>
+                                    {c}
                                 </option>
                             ))}
                         </select>
                     )}
-
-                    <button
-                        onClick={() => {
-                            setSearchTerm("");
-                            setCategory("");
-                        }}
-                    >
-                        🧹 Limpiar filtros
-                    </button>
+                    {(searchTerm || category) && (
+                        <button
+                            onClick={() => {
+                                setSearchTerm("");
+                                setCategory("");
+                            }}
+                        >
+                            🧹 Limpiar
+                        </button>
+                    )}
                 </div>
             )}
 
-            {/* Grid de negocios */}
-            {filteredBusinesses.length === 0 ? (
+            {/* ── GRID DE NEGOCIOS ── */}
+            {filtrados.length === 0 ? (
                 <div className="form-container" style={{ textAlign: "center" }}>
                     {businesses.length === 0 ? (
                         <>
-                            <h3>📭 No hay negocios registrados</h3>
-                            <p>
-                                ¡Crea tu primera tienda virtual y comienza a
-                                ofrecer premios!
+                            <div
+                                style={{
+                                    fontSize: "3rem",
+                                    marginBottom: "12px",
+                                }}
+                            >
+                                🏪
+                            </div>
+                            <h3>No hay negocios registrados</h3>
+                            <p
+                                style={{
+                                    color: "var(--color-text-secondary)",
+                                    marginBottom: "20px",
+                                }}
+                            >
+                                ¡Sé el primero en registrar tu tienda virtual y
+                                ofrecer premios a los clientes!
                             </p>
                             <button
                                 className="btn-primary"
                                 onClick={() => navigate("/tienda-virtual")}
-                                style={{ marginTop: "20px" }}
                             >
-                                + Crear Tienda Virtual
+                                + Crear mi tienda virtual
                             </button>
                         </>
                     ) : (
                         <>
-                            <h3>🔍 No se encontraron resultados</h3>
-                            <p>
-                                No hay negocios que coincidan con "{searchTerm}"
-                            </p>
+                            <h3>Sin resultados para "{searchTerm}"</h3>
                             <button
                                 className="btn-primary"
+                                style={{ marginTop: "14px" }}
                                 onClick={() => {
                                     setSearchTerm("");
                                     setCategory("");
                                 }}
-                                style={{ marginTop: "20px" }}
                             >
-                                Ver todos los negocios
+                                Ver todos
                             </button>
                         </>
                     )}
                 </div>
             ) : (
                 <div className="business-grid">
-                    {filteredBusinesses.map((biz) => (
+                    {filtrados.map((biz) => (
                         <div
                             key={biz.id}
                             className="business-card"
@@ -288,19 +391,13 @@ function Dashboard() {
                                             className="business-logo"
                                             loading="lazy"
                                             onError={(e) => {
-                                                console.log(
-                                                    `Error cargando logo para ${biz.name}`,
-                                                );
                                                 e.target.style.display = "none";
-                                                if (
+                                                const ph =
                                                     e.target.parentElement.querySelector(
                                                         ".business-logo-placeholder",
-                                                    )
-                                                ) {
-                                                    e.target.parentElement.querySelector(
-                                                        ".business-logo-placeholder",
-                                                    ).style.display = "flex";
-                                                }
+                                                    );
+                                                if (ph)
+                                                    ph.style.display = "flex";
                                             }}
                                         />
                                     ) : null}
@@ -320,88 +417,86 @@ function Dashboard() {
                             </div>
 
                             <div className="business-card-body">
-                                <p>📞 {biz.phone}</p>
-                                <p>📍 {biz.address}</p>
-
+                                {biz.phone && <p>📞 {biz.phone}</p>}
+                                {biz.address && <p>📍 {biz.address}</p>}
                                 <div className="prizes-preview">
                                     <strong
                                         style={{
-                                            fontSize: "12px",
-                                            marginBottom: "8px",
+                                            fontSize: "11px",
+                                            marginBottom: "6px",
                                             display: "block",
                                         }}
                                     >
-                                        🎁 Premios disponibles:
+                                        🎁 Premios:
                                     </strong>
                                     <div
                                         style={{
                                             display: "flex",
                                             flexWrap: "wrap",
-                                            gap: "6px",
+                                            gap: "5px",
                                         }}
                                     >
-                                        {biz.prizes && biz.prizes.length > 0 ? (
-                                            biz.prizes
-                                                .slice(0, 4)
-                                                .map((prize, idx) => (
-                                                    <span
-                                                        key={idx}
-                                                        className="prize-badge"
-                                                    >
-                                                        {prize.isFollow
-                                                            ? "🔄"
-                                                            : "🎲"}{" "}
-                                                        {prize.nombre}
-                                                    </span>
-                                                ))
+                                        {biz.prizes.length > 0 ? (
+                                            biz.prizes.map((p, i) => (
+                                                <span
+                                                    key={i}
+                                                    className="prize-badge"
+                                                >
+                                                    {p.isFollow ? "🔄" : "🎲"}{" "}
+                                                    {p.nombre}
+                                                </span>
+                                            ))
                                         ) : (
                                             <span className="prize-badge">
                                                 🎁 ¡Gira y gana!
                                             </span>
                                         )}
-                                        {biz.prizes &&
-                                            biz.prizes.length > 4 && (
-                                                <span className="prize-badge">
-                                                    +{biz.prizes.length - 4}
-                                                </span>
-                                            )}
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="business-card-footer">
-                                <button className="play-button">
-                                    🎡 Jugar ahora
+                            <div
+                                className="business-card-footer"
+                                style={{ display: "flex", gap: "8px" }}
+                            >
+                                <button
+                                    className="play-button"
+                                    style={{ flex: 1 }}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        navigate(`/ruleta/${biz.id}`);
+                                    }}
+                                    disabled={!biz.tienePremiosReales}
+                                    title={
+                                        !biz.tienePremiosReales
+                                            ? "Este negocio no tiene premios configurados o todos son genéricos"
+                                            : ""
+                                    }
+                                >
+                                    {biz.tienePremiosReales
+                                        ? "🎡 Girar"
+                                        : "🎡 Sin premios"}
+                                </button>
+                                <button
+                                    className="play-button"
+                                    style={{
+                                        flex: 1,
+                                        background:
+                                            "linear-gradient(135deg,#f7971e,#ffd200)",
+                                        color: "#1a1a1a",
+                                    }}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        navigate(`/tienda?negocio=${biz.id}`);
+                                    }}
+                                >
+                                    🛒 Productos
                                 </button>
                             </div>
                         </div>
                     ))}
                 </div>
             )}
-
-            {/* Botón para recargar datos (debug) */}
-            <div
-                style={{
-                    textAlign: "center",
-                    marginTop: "30px",
-                    marginBottom: "20px",
-                }}
-            >
-                <button
-                    onClick={loadBusinesses}
-                    style={{
-                        background: "transparent",
-                        border: "1px solid rgba(255,255,255,0.2)",
-                        borderRadius: "20px",
-                        padding: "6px 15px",
-                        color: "#888",
-                        fontSize: "0.7rem",
-                        cursor: "pointer",
-                    }}
-                >
-                    🔄 Recargar datos
-                </button>
-            </div>
         </div>
     );
 }

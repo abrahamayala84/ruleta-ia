@@ -186,6 +186,13 @@ function TiendaVirtual() {
     };
 
     const guardarProducto = async () => {
+        if (!business.id) {
+            setMensaje(
+                "⚠️ Primero guarda la tienda antes de agregar productos",
+            );
+            setTimeout(() => setMensaje(""), 3000);
+            return;
+        }
         if (!formProducto.nombre.trim()) {
             setMensaje("❌ El nombre del producto es obligatorio");
             return;
@@ -365,6 +372,13 @@ function TiendaVirtual() {
     };
 
     const abrirModalProducto = () => {
+        if (!business.id) {
+            setMensaje(
+                "⚠️ Primero guarda la tienda para poder agregar productos",
+            );
+            setTimeout(() => setMensaje(""), 3000);
+            return;
+        }
         setMostrarFormProducto(true);
         setEditandoProducto(null);
         setFormProducto({
@@ -390,7 +404,7 @@ function TiendaVirtual() {
 
     return (
         <div className="tienda-virtual-container">
-            {/* Header */}
+            {/* HEADER */}
             <div className="tienda-header">
                 <button
                     className="btn-volver"
@@ -418,7 +432,47 @@ function TiendaVirtual() {
                 </button>
             </div>
 
-            {/* Progress Steps */}
+            {/* ── EXPLICACIÓN DE LA PÁGINA ── */}
+            <div
+                style={{
+                    background: "rgba(255,255,255,0.04)",
+                    borderRadius: "16px",
+                    padding: "16px 20px",
+                    marginBottom: "20px",
+                    border: "1px solid rgba(255,255,255,0.06)",
+                }}
+            >
+                <p
+                    style={{
+                        fontSize: "14px",
+                        lineHeight: "1.6",
+                        color: "#ccc",
+                    }}
+                >
+                    <strong style={{ color: "#fff" }}>
+                        🏪 ¿Cómo crear tu tienda virtual?
+                    </strong>
+                    <br />
+                    <strong>1. Datos del negocio</strong> – Completa la
+                    información básica (nombre, categoría, teléfono, dirección,
+                    logo).
+                    <br />
+                    <strong>2. Premios de la ruleta</strong> – Define los 8
+                    premios que los clientes podrán ganar al girar la ruleta.
+                    <br />
+                    <strong>3. Productos</strong> – Agrega el catálogo de
+                    productos o servicios que los clientes podrán canjear con
+                    sus premios.
+                    <br />
+                    <br />
+                    ⚠️ <strong>Importante:</strong> Los productos solo se pueden
+                    agregar una vez que hayas guardado la tienda por primera
+                    vez. Primero completa los pasos 1 y 2, guarda la tienda, y
+                    luego podrás añadir productos.
+                </p>
+            </div>
+
+            {/* PROGRESS STEPS */}
             <div className="progress-threshold">
                 <div className="progress-steps">
                     <div
@@ -453,7 +507,7 @@ function TiendaVirtual() {
 
             {mensaje && <div className="mensaje-flotante">{mensaje}</div>}
 
-            {/* Pestañas */}
+            {/* PESTAÑAS */}
             <div className="tienda-tabs">
                 <button
                     className={`tab-btn ${seccionActiva === "datos" ? "active" : ""}`}
@@ -475,7 +529,7 @@ function TiendaVirtual() {
                 </button>
             </div>
 
-            {/* Sección Datos */}
+            {/* SECCIÓN 1: DATOS */}
             {seccionActiva === "datos" && (
                 <div className="tienda-seccion">
                     <div className="form-card">
@@ -589,7 +643,7 @@ function TiendaVirtual() {
                 </div>
             )}
 
-            {/* Sección Premios */}
+            {/* SECCIÓN 2: PREMIOS */}
             {seccionActiva === "premios" && (
                 <div className="tienda-seccion">
                     <div className="form-card">
@@ -672,24 +726,79 @@ function TiendaVirtual() {
                 </div>
             )}
 
-            {/* Sección Productos */}
+            {/* SECCIÓN 3: PRODUCTOS */}
             {seccionActiva === "productos" && (
                 <div className="tienda-seccion">
                     <div className="form-card">
                         <div className="productos-header">
                             <h3>🛍️ Catálogo de Productos</h3>
-                            <button
-                                className="btn-agregar-producto"
-                                onClick={abrirModalProducto}
-                            >
-                                + Agregar Producto
-                            </button>
+                            {business.id ? (
+                                <button
+                                    className="btn-agregar-producto"
+                                    onClick={abrirModalProducto}
+                                >
+                                    + Agregar Producto
+                                </button>
+                            ) : (
+                                <div
+                                    style={{
+                                        fontSize: "13px",
+                                        color: "#f15bb5",
+                                        background: "rgba(241,91,181,0.15)",
+                                        padding: "8px 16px",
+                                        borderRadius: "30px",
+                                        border: "1px solid rgba(241,91,181,0.3)",
+                                    }}
+                                >
+                                    ⚠️ Guarda la tienda primero
+                                </div>
+                            )}
                         </div>
+
+                        {!business.id && (
+                            <div
+                                style={{
+                                    background: "rgba(255,255,255,0.05)",
+                                    borderRadius: "12px",
+                                    padding: "16px",
+                                    marginBottom: "20px",
+                                    border: "1px solid rgba(255,255,255,0.08)",
+                                }}
+                            >
+                                <p
+                                    style={{
+                                        fontSize: "13px",
+                                        color: "#aaa",
+                                        margin: 0,
+                                    }}
+                                >
+                                    <strong style={{ color: "#fff" }}>
+                                        ℹ️ Para agregar productos:
+                                    </strong>{" "}
+                                    Primero completa los datos de la tienda y
+                                    los premios, luego haz clic en{" "}
+                                    <strong>"Guardar Cambios"</strong>. Una vez
+                                    creada la tienda, podrás añadir productos
+                                    desde esta sección.
+                                </p>
+                            </div>
+                        )}
 
                         {productos.length === 0 ? (
                             <div className="empty-productos">
                                 <div className="empty-icon">📦</div>
                                 <p>No hay productos agregados</p>
+                                {business.id && (
+                                    <p
+                                        style={{
+                                            fontSize: "12px",
+                                            color: "#aaa",
+                                        }}
+                                    >
+                                        Haz clic en "Agregar Producto" para
+                                        comenzar
+                                    </p>
+                                )}
                             </div>
                         ) : (
                             <div className="productos-gestion-grid">
@@ -771,7 +880,7 @@ function TiendaVirtual() {
                 </div>
             )}
 
-            {/* Modal Producto */}
+            {/* MODAL PRODUCTO */}
             {mostrarFormProducto && (
                 <div
                     className="modal-overlay"
@@ -913,7 +1022,7 @@ function TiendaVirtual() {
                 </div>
             )}
 
-            {/* Vista de Cámara con Webcam */}
+            {/* VISTA DE CÁMARA */}
             {mostrarCamara && (
                 <div
                     className="camara-modal"

@@ -1,7 +1,16 @@
 import React, { useRef, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { db, auth } from "../firebase";
-import { doc, getDoc, updateDoc, arrayUnion } from "firebase/firestore";
+import {
+    doc,
+    getDoc,
+    updateDoc,
+    arrayUnion,
+    runTransaction,
+} from "firebase/firestore";
+
+// Tiros que recibe un usuario nuevo (igual que en Perfil.jsx)
+const TIROS_INICIALES = 3;
 
 function Ruleta() {
     const { id } = useParams();
@@ -13,6 +22,7 @@ function Ruleta() {
     const [premios, setPremios] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [aviso, setAviso] = useState("");
 
     const colores = [
         "#f15bb5",
@@ -186,11 +196,48 @@ function Ruleta() {
         ctx.fillText("🎰", centerX, centerY);
     };
 
-    const girarRuleta = () => {
+    // Descuenta 1 tiro en una transacción. Devuelve true si se pudo.
+    const consumirTiro = async (user) => {
+        const userRef = doc(db, "users", user.uid);
+        return runTransaction(db, async (tx) => {
+            const snap = await tx.get(userRef);
+            const tiros = snap.exists()
+                ? (snap.data().tiros ?? 0)
+                : TIROS_INICIALES;
+            if (tiros < 1) return false;
+            tx.set(userRef, { tiros: tiros - 1 }, { merge: true });
+            return true;
+        });
+    };
+
+    const girarRuleta = async () => {
         if (girando) return;
+
+        const user = auth.currentUser;
+        if (!user) {
+            setAviso("Debes iniciar sesión para girar");
+            return;
+        }
 
         setGirando(true);
         setResultado(null);
+        setAviso("");
+
+        try {
+            const ok = await consumirTiro(user);
+            if (!ok) {
+                setAviso(
+                    "No tienes tiros disponibles. Compra más en tu perfil.",
+                );
+                setGirando(false);
+                return;
+            }
+        } catch (err) {
+            console.error("❌ Error al verificar tiros:", err);
+            setAviso("No se pudieron verificar tus tiros. Intenta de nuevo.");
+            setGirando(false);
+            return;
+        }
 
         const canvas = canvasRef.current;
         const anguloPorSegmento = (Math.PI * 2) / premios.length;
@@ -225,9 +272,14 @@ function Ruleta() {
                 );
                 if (indiceGanador >= premios.length) indiceGanador = 0;
 
+                // Si cae en un premio agotado, cuenta como "sigue participando"
+                const premioBase = premios[indiceGanador];
+                const agotado =
+                    !premioBase.isFollow && !(premioBase.disponibles > 0);
                 const premioGanado = {
-                    ...premios[indiceGanador],
+                    ...premioBase,
                     id: indiceGanador,
+                    isFollow: premioBase.isFollow || agotado,
                 };
 
                 console.log("=== DEBUG ===");
@@ -293,7 +345,7 @@ function Ruleta() {
             // ✅ REDIRIGIR AL CATÁLOGO DESPUÉS DE GANAR (solo si no es "Sigue participando")
             if (!premio.isFollow) {
                 setTimeout(() => {
-                    navigate(`/catalogo/${id}/${indice}`);
+                    navigate(`/catalogo-negocio/${id}`);
                 }, 2000);
             }
         } catch (error) {
@@ -343,6 +395,18 @@ function Ruleta() {
             <button className="RL" onClick={girarRuleta} disabled={girando}>
                 {girando ? "🎡 Girando..." : "🎡 Girar"}
             </button>
+
+            {aviso && (
+                <p
+                    style={{
+                        textAlign: "center",
+                        color: "#f87171",
+                        marginTop: "10px",
+                    }}
+                >
+                    {aviso}
+                </p>
+            )}
 
             {resultado && (
                 <div className="resultado-alert">

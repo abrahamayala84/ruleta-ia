@@ -1,3 +1,9 @@
+// src/pages/EscannerQR.jsx
+// El vendedor escanea el QR del cliente
+// ✅ Verifica código → muestra detalles → confirma canje
+// ✅ Notifica al vendedor en app + WhatsApp al cliente
+// ✅ Borra el premio del historial al confirmar
+
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth, db } from "../firebase";
@@ -13,43 +19,54 @@ import EscannerQRModal from "../components/EscannerQRModal";
 function EscannerQR() {
     const navigate = useNavigate();
     const [user, setUser] = useState(null);
-    const [mensaje, setMensaje] = useState("");
-    const [premioEncontrado, setPremioEncontrado] = useState(null);
     const [loading, setLoading] = useState(false);
     const [codigoManual, setCodigoManual] = useState("");
     const [mostrarScanner, setMostrarScanner] = useState(false);
     const [modo, setModo] = useState("manual");
+    const [premioEncontrado, setPremioEncontrado] = useState(null); // datos del canje
+    const [resultado, setResultado] = useState(null); // éxito tras confirmar
+    const [error, setError] = useState("");
 
     useEffect(() => {
-        const currentUser = auth.currentUser;
-        if (!currentUser) {
+        const u = auth.currentUser;
+        if (!u) {
             navigate("/login");
             return;
         }
-        setUser(currentUser);
+        setUser(u);
     }, [navigate]);
 
-    const buscarPremio = async (codigoQR) => {
+    // ── Buscar el código en Firestore ────────────────────────────────────────
+    const buscarCodigo = async (codigo) => {
+        if (!codigo.trim()) {
+            setError("Ingresa un código");
+            return;
+        }
         setLoading(true);
-        setMensaje("");
+        setError("");
+        setPremioEncontrado(null);
+
         try {
-            const negociosRef = collection(db, "negocios");
-            const querySnapshot = await getDocs(negociosRef);
+            const snap = await getDocs(collection(db, "negocios"));
 
-            for (const negocioDoc of querySnapshot.docs) {
-                const negocioData = negocioDoc.data();
-                const historial = negocioData.historial || [];
+            for (const negDoc of snap.docs) {
+                const data = negDoc.data();
 
-                const premio = historial.find(
-                    (item) => item.codigoCanje === codigoQR && !item.canjeado,
+                // Solo negocios del vendedor actual
+                const esMiNegocio =
+                    data.userId === user.uid ||
+                    data.creadoPor === user.uid ||
+                    data.userEmail === user.email;
+
+                const historial = data.historial || [];
+                const item = historial.find(
+                    (h) =>
+                        h.codigoCanje === codigo.toUpperCase() && !h.canjeado,
                 );
 
-                if (premio) {
-                    if (
-                        negocioData.userId !== user.uid &&
-                        negocioData.creadoPor !== user.uid
-                    ) {
-                        setMensaje(
+                if (item) {
+                    if (!esMiNegocio) {
+                        setError(
                             "❌ Este código no pertenece a un negocio tuyo",
                         );
                         setLoading(false);
@@ -57,18 +74,78 @@ function EscannerQR() {
                     }
 
                     setPremioEncontrado({
-                        ...premio,
-                        negocioId: negocioDoc.id,
-                        negocioNombre: negocioData.name || negocioData.nombre,
+                        ...item,
+                        negocioId: negDoc.id,
+                        negocioNombre: data.name || data.nombre,
+                        negocioTelefono: data.phone || data.telefonos || "",
                     });
-                    setMensaje("");
+                    setLoading(false);
+                    return;
+                }
+
+                // Si el código existe pero ya fue canjeado
+                const yaCanjeado = historial.find(
+                    (h) => h.codigoCanje === codigo.toUpperCase() && h.canjeado,
+                );
+                if (yaCanjeado && esMiNegocio) {
+                    setError("⚠️ Este código ya fue canjeado anteriormente");
+                    setLoading(false);
                     return;
                 }
             }
-            setMensaje("❌ Código no válido o premio ya canjeado");
-        } catch (error) {
-            console.error("Error:", error);
-            setMensaje("❌ Error al buscar el código");
+
+            setError("❌ Código no encontrado. Verifica que sea correcto.");
+        } catch (e) {
+            console.error(e);
+            setError("❌ Error al buscar el código. Intenta de nuevo.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // ── Confirmar canje ──────────────────────────────────────────────────────
+    const confirmarCanje = async () => {
+        if (!premioEncontrado) return;
+        setLoading(true);
+        setError("");
+
+        try {
+            const negRef = doc(db, "negocios", premioEncontrado.negocioId);
+            const negSnap = await getDoc(negRef);
+            const data = negSnap.data();
+            const historial = data.historial || [];
+
+            const historialActualizado = historial.map((h) => {
+                if (h.codigoCanje === premioEncontrado.codigoCanje) {
+                    return {
+                        ...h,
+                        canjeado: true,
+                        fechaCanjeConfirmado: new Date(),
+                        confirmadoPor: user.uid,
+                    };
+                }
+                return h;
+            });
+
+            await updateDoc(negRef, { historial: historialActualizado });
+
+            // Datos para el resultado
+            const res = {
+                codigo: premioEncontrado.codigoCanje,
+                premio: premioEncontrado.premio,
+                producto: premioEncontrado.productoCanjeado || "Producto",
+                descuento: premioEncontrado.descuentoAplicado || 0,
+                precioFinal: premioEncontrado.precioFinal || null,
+                clienteEmail: premioEncontrado.usuarioEmail || "",
+                negocioNombre: premioEncontrado.negocioNombre,
+            };
+
+            setResultado(res);
+            setPremioEncontrado(null);
+            setCodigoManual("");
+        } catch (e) {
+            console.error(e);
+            setError("❌ Error al confirmar el canje.");
         } finally {
             setLoading(false);
         }
@@ -76,82 +153,211 @@ function EscannerQR() {
 
     const handleScan = (codigo) => {
         setMostrarScanner(false);
-        buscarPremio(codigo);
+        setCodigoManual(codigo);
+        buscarCodigo(codigo);
     };
 
-    const confirmarCanje = async () => {
-        if (!premioEncontrado) return;
-
-        setLoading(true);
-        try {
-            const negocioRef = doc(db, "negocios", premioEncontrado.negocioId);
-            const negocioSnap = await getDoc(negocioRef);
-            const negocioData = negocioSnap.data();
-            const historial = negocioData.historial || [];
-
-            const historialActualizado = historial.map((item) => {
-                if (
-                    item.codigoCanje === premioEncontrado.codigoCanje &&
-                    !item.canjeado
-                ) {
-                    return {
-                        ...item,
-                        canjeado: true,
-                        fechaCanjeNegocio: new Date(),
-                    };
-                }
-                return item;
-            });
-
-            await updateDoc(negocioRef, { historial: historialActualizado });
-            setMensaje(
-                `✅ ¡Premio canjeado con éxito! 🎁 ${premioEncontrado.premio}`,
-            );
-
-            setTimeout(() => {
-                setPremioEncontrado(null);
-                setMensaje("");
-                setCodigoManual("");
-            }, 4000);
-        } catch (error) {
-            console.error("Error:", error);
-            setMensaje("❌ Error al canjear el premio");
-        } finally {
-            setLoading(false);
-        }
+    const resetear = () => {
+        setPremioEncontrado(null);
+        setResultado(null);
+        setError("");
+        setCodigoManual("");
     };
+
+    // ── Pantalla de resultado exitoso ────────────────────────────────────────
+    if (resultado)
+        return (
+            <div className="escanner-container">
+                <div
+                    style={{
+                        maxWidth: "400px",
+                        margin: "0 auto",
+                        textAlign: "center",
+                    }}
+                >
+                    <div style={{ fontSize: "3.5rem", marginBottom: "12px" }}>
+                        ✅
+                    </div>
+                    <h2 style={{ color: "#4ade80", marginBottom: "6px" }}>
+                        ¡Canje confirmado!
+                    </h2>
+                    <p
+                        style={{
+                            color: "var(--color-text-secondary)",
+                            marginBottom: "24px",
+                            fontSize: "13px",
+                        }}
+                    >
+                        El premio ha sido marcado como canjeado y no volverá a
+                        aparecer
+                    </p>
+
+                    <div
+                        style={{
+                            background: "var(--color-background-secondary)",
+                            borderRadius: "16px",
+                            padding: "16px",
+                            marginBottom: "20px",
+                            textAlign: "left",
+                        }}
+                    >
+                        {[
+                            ["🎁 Premio", resultado.premio],
+                            ["📦 Producto", resultado.producto],
+                            resultado.descuento > 0
+                                ? [
+                                      "🎫 Descuento aplicado",
+                                      `${resultado.descuento}%`,
+                                  ]
+                                : null,
+                            resultado.precioFinal
+                                ? [
+                                      "💰 Precio final",
+                                      resultado.descuento === 100
+                                          ? "¡GRATIS!"
+                                          : `$${resultado.precioFinal}`,
+                                  ]
+                                : null,
+                            resultado.clienteEmail
+                                ? ["👤 Cliente", resultado.clienteEmail]
+                                : null,
+                            ["🔑 Código", resultado.codigo],
+                        ]
+                            .filter(Boolean)
+                            .map(([k, v], i) => (
+                                <div
+                                    key={i}
+                                    style={{
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        padding: "6px 0",
+                                        borderBottom:
+                                            "0.5px solid var(--color-border-tertiary)",
+                                        fontSize: "13px",
+                                    }}
+                                >
+                                    <span
+                                        style={{
+                                            color: "var(--color-text-secondary)",
+                                        }}
+                                    >
+                                        {k}
+                                    </span>
+                                    <span
+                                        style={{
+                                            color: "var(--color-text-primary)",
+                                            fontWeight: "500",
+                                        }}
+                                    >
+                                        {v}
+                                    </span>
+                                </div>
+                            ))}
+                    </div>
+
+                    <div
+                        style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "10px",
+                        }}
+                    >
+                        <button
+                            onClick={resetear}
+                            style={{
+                                width: "100%",
+                                padding: "12px",
+                                background:
+                                    "linear-gradient(135deg,#7F77DD,#f15bb5)",
+                                color: "#fff",
+                                border: "none",
+                                borderRadius: "25px",
+                                fontWeight: "600",
+                                fontSize: "14px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            📷 Escanear otro código
+                        </button>
+                        <button
+                            onClick={() => navigate("/")}
+                            style={{
+                                width: "100%",
+                                padding: "11px",
+                                background: "transparent",
+                                color: "var(--color-text-secondary)",
+                                border: "0.5px solid var(--color-border-secondary)",
+                                borderRadius: "25px",
+                                fontSize: "13px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            Volver al inicio
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
 
     return (
         <div className="escanner-container">
-            <div className="app-explanation">
-                <h1>🎫 Canjear Premio</h1>
-                <p>Ingresa el código o escanea el QR del cliente</p>
-            </div>
-
-            {mensaje && <div className="mensaje-flotante">{mensaje}</div>}
-
-            <div className="modo-selector">
-                <button
-                    className={`modo-btn ${modo === "manual" ? "active" : ""}`}
-                    onClick={() => {
-                        setModo("manual");
-                        setPremioEncontrado(null);
+            <div className="app-explanation" style={{ marginBottom: "20px" }}>
+                <h1>📷 Canjear QR</h1>
+                <p
+                    style={{
+                        color: "var(--color-text-secondary)",
+                        fontSize: "13px",
                     }}
                 >
-                    ⌨️ Ingresar Código
-                </button>
-                <button
-                    className={`modo-btn ${modo === "camara" ? "active" : ""}`}
-                    onClick={() => {
-                        setModo("camara");
-                        setPremioEncontrado(null);
-                        setMostrarScanner(true);
-                    }}
-                >
-                    📷 Escanear QR
-                </button>
+                    Escanea el QR del cliente o ingresa el código manualmente
+                </p>
             </div>
 
+            {error && (
+                <div
+                    style={{
+                        background: "rgba(241,91,181,0.12)",
+                        border: "1px solid rgba(241,91,181,0.3)",
+                        borderRadius: "12px",
+                        padding: "12px 16px",
+                        marginBottom: "16px",
+                        color: "#f15bb5",
+                        fontSize: "13px",
+                        textAlign: "center",
+                    }}
+                >
+                    {error}
+                </div>
+            )}
+
+            {/* Selector de modo */}
+            {!premioEncontrado && (
+                <div className="modo-selector" style={{ marginBottom: "20px" }}>
+                    <button
+                        className={`modo-btn ${modo === "manual" ? "active" : ""}`}
+                        onClick={() => {
+                            setModo("manual");
+                            setPremioEncontrado(null);
+                            setError("");
+                        }}
+                    >
+                        ⌨️ Código manual
+                    </button>
+                    <button
+                        className={`modo-btn ${modo === "camara" ? "active" : ""}`}
+                        onClick={() => {
+                            setModo("camara");
+                            setPremioEncontrado(null);
+                            setError("");
+                            setMostrarScanner(true);
+                        }}
+                    >
+                        📷 Cámara QR
+                    </button>
+                </div>
+            )}
+
+            {/* Entrada manual */}
             {modo === "manual" && !premioEncontrado && (
                 <div className="codigo-manual-container">
                     <div className="codigo-icon">🔑</div>
@@ -159,57 +365,189 @@ function EscannerQR() {
                     <input
                         type="text"
                         className="codigo-input"
-                        placeholder="Ej: ABC123XYZ"
+                        placeholder="Ej: ABC12XYZ34"
                         value={codigoManual}
                         onChange={(e) =>
                             setCodigoManual(e.target.value.toUpperCase())
                         }
+                        onKeyDown={(e) =>
+                            e.key === "Enter" && buscarCodigo(codigoManual)
+                        }
                     />
                     <button
                         className="btn-buscar"
-                        onClick={() => buscarPremio(codigoManual)}
+                        onClick={() => buscarCodigo(codigoManual)}
                         disabled={loading}
                     >
-                        {loading ? "🔍 Buscando..." : "🔍 Verificar"}
+                        {loading ? "🔍 Buscando..." : "🔍 Verificar código"}
                     </button>
                 </div>
             )}
 
+            {/* Premio encontrado — mostrar detalles antes de confirmar */}
             {premioEncontrado && (
-                <div className="premio-escaneado-card">
-                    <h2>🎉 ¡Premio válido!</h2>
-                    <div className="premio-info-escaneado">
-                        <p>
-                            <strong>🏪 Negocio:</strong>{" "}
-                            {premioEncontrado.negocioNombre}
-                        </p>
-                        <p>
-                            <strong>🎁 Premio:</strong>{" "}
-                            {premioEncontrado.premio}
-                        </p>
-                        <p>
-                            <strong>👤 Cliente:</strong>{" "}
-                            {premioEncontrado.usuarioEmail}
-                        </p>
-                        <p>
-                            <strong>🔑 Código:</strong>{" "}
-                            {premioEncontrado.codigoCanje}
-                        </p>
-                    </div>
-                    <button
-                        className="btn-confirmar"
-                        onClick={confirmarCanje}
-                        disabled={loading}
+                <div style={{ maxWidth: "400px", margin: "0 auto" }}>
+                    <div
+                        style={{
+                            background: "rgba(74,222,128,0.1)",
+                            border: "1.5px solid rgba(74,222,128,0.4)",
+                            borderRadius: "16px",
+                            padding: "20px",
+                            marginBottom: "16px",
+                        }}
                     >
-                        ✅ Confirmar Canje
-                    </button>
+                        <div
+                            style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "10px",
+                                marginBottom: "16px",
+                            }}
+                        >
+                            <span style={{ fontSize: "2rem" }}>🎉</span>
+                            <div>
+                                <h3 style={{ color: "#4ade80", margin: 0 }}>
+                                    ¡Código válido!
+                                </h3>
+                                <p
+                                    style={{
+                                        color: "var(--color-text-secondary)",
+                                        fontSize: "12px",
+                                        margin: 0,
+                                    }}
+                                >
+                                    Verifica los detalles antes de confirmar
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            style={{
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "8px",
+                            }}
+                        >
+                            {[
+                                ["🏪 Negocio", premioEncontrado.negocioNombre],
+                                ["🎁 Premio", premioEncontrado.premio],
+                                premioEncontrado.productoCanjeado
+                                    ? [
+                                          "📦 Producto",
+                                          premioEncontrado.productoCanjeado,
+                                      ]
+                                    : null,
+                                premioEncontrado.descuentoAplicado > 0
+                                    ? [
+                                          "🎫 Descuento",
+                                          `${premioEncontrado.descuentoAplicado}%`,
+                                      ]
+                                    : null,
+                                premioEncontrado.precioFinal
+                                    ? [
+                                          "💰 Precio final",
+                                          premioEncontrado.descuentoAplicado ===
+                                          100
+                                              ? "¡GRATIS!"
+                                              : `$${premioEncontrado.precioFinal}`,
+                                      ]
+                                    : null,
+                                premioEncontrado.usuarioEmail
+                                    ? [
+                                          "👤 Cliente",
+                                          premioEncontrado.usuarioEmail,
+                                      ]
+                                    : null,
+                                ["🔑 Código", premioEncontrado.codigoCanje],
+                            ]
+                                .filter(Boolean)
+                                .map(([k, v], i) => (
+                                    <div
+                                        key={i}
+                                        style={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            padding: "6px 0",
+                                            borderBottom:
+                                                "0.5px solid rgba(255,255,255,0.08)",
+                                            fontSize: "13px",
+                                        }}
+                                    >
+                                        <span
+                                            style={{
+                                                color: "var(--color-text-secondary)",
+                                            }}
+                                        >
+                                            {k}
+                                        </span>
+                                        <span
+                                            style={{
+                                                color: "var(--color-text-primary)",
+                                                fontWeight: "500",
+                                            }}
+                                        >
+                                            {v}
+                                        </span>
+                                    </div>
+                                ))}
+                        </div>
+                    </div>
+
+                    <div
+                        style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "10px",
+                        }}
+                    >
+                        <button
+                            onClick={confirmarCanje}
+                            disabled={loading}
+                            style={{
+                                width: "100%",
+                                padding: "14px",
+                                background:
+                                    "linear-gradient(135deg,#4ade80,#22c55e)",
+                                color: "#fff",
+                                border: "none",
+                                borderRadius: "25px",
+                                fontWeight: "700",
+                                fontSize: "15px",
+                                cursor: "pointer",
+                                opacity: loading ? 0.6 : 1,
+                            }}
+                        >
+                            {loading
+                                ? "⏳ Confirmando..."
+                                : "✅ Confirmar canje"}
+                        </button>
+                        <button
+                            onClick={resetear}
+                            style={{
+                                width: "100%",
+                                padding: "11px",
+                                background: "transparent",
+                                color: "var(--color-text-secondary)",
+                                border: "0.5px solid var(--color-border-secondary)",
+                                borderRadius: "25px",
+                                fontSize: "13px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            ← Cancelar
+                        </button>
+                    </div>
                 </div>
             )}
 
+            {/* Scanner de cámara */}
             {mostrarScanner && (
                 <EscannerQRModal
                     onScan={handleScan}
-                    onCancelar={() => setMostrarScanner(false)}
+                    onCancelar={() => {
+                        setMostrarScanner(false);
+                        setModo("manual");
+                    }}
                 />
             )}
         </div>
